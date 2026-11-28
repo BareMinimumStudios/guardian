@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/guardian-banner.png" alt="Guardian shield and wordmark" width="100%">
+<img src="docs/assets/guardian-header.png" alt="Guardian shield and wordmark" width="100%">
 
 <br>
 

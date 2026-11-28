@@ -1,5 +1,5 @@
 <p align="center" style="text-align: center;">
-<img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-banner.png" alt="Guardian shield and wordmark" width="1080">
+<img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-header.png" alt="Guardian shield and wordmark" width="1080">
 </p>
 
 <p align="center" style="text-align: center;">
