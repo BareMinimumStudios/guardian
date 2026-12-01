@@ -5,6 +5,15 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
+      release:
+        description: Guardian version on the selected branch or tag (blank uses its version)
+        type: string
+        default: ''
+      channel:
+        description: Release channel (auto uses the version suffix)
+        type: choice
+        default: auto
+        options: [auto, release, beta, alpha]
       target:
         description: Destination (select one to retry a partial failure)
         required: true
@@ -30,6 +39,11 @@ jobs:
       prerelease: ${{ steps.release.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Validate release selection
+        env:
+          RELEASE: ${{ inputs.release }}
+          CHANNEL: ${{ inputs.channel || 'auto' }}
+        run: python scripts/prepare_modrinth.py matrix --release "$RELEASE" --channel "$CHANNEL" --minecraft 1.21.1
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
         with:
           distribution: temurin
@@ -47,10 +61,8 @@ jobs:
           from pathlib import Path
           import json, os, shutil, zipfile, sys
           sys.path.insert(0, 'scripts')
-          from prepare_modrinth import prepare, release_type
-          props = dict(line.split('=', 1) for line in Path('gradle.properties').read_text().splitlines() if '=' in line and not line.startswith('#'))
-          version = props['modVersion']
-          kind = release_type(version.split('+', 1)[0])
+          from prepare_modrinth import prepare, resolve_release
+          version, kind = resolve_release(Path('.'))
           tag = 'v' + (version.split('+', 1)[0] if kind == 'release' else version)
           if os.environ['GITHUB_REF_TYPE'] == 'tag' and os.environ['GITHUB_REF_NAME'] != tag:
               raise SystemExit('Tag must match modVersion: ' + tag)
@@ -114,6 +126,8 @@ jobs:
     uses: ./.github/workflows/modrinth.yml
     with:
       dry_run: false
+      release: ${{ inputs.release }}
+      channel: ${{ inputs.channel }}
       shared_base_artifact: ${{ inputs.target == 'all' }}
     secrets: inherit
 

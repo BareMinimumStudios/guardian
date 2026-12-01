@@ -10,6 +10,19 @@ Stable GitHub tags use the shared version, such as `v0.4.1`; each jar retains it
 
 The **Publish** workflow with destination **all** builds the Minecraft 1.21.1 jars once and shares those files with Modrinth, CurseForge, and GitHub. Modrinth builds the remaining targets separately. The optional WorldEdit adapter is attached to the GitHub release.
 
+## Choose a destination, version and channel
+
+For GitHub, CurseForge, or all three destinations, use **Actions → Publish → Run workflow**.
+Choose **target** as GitHub, Modrinth, CurseForge, or **all**. The selected branch or tag
+provides the source. Leave **release** blank to use its version, or enter the exact
+Guardian version, such as `0.4.2`. Choose **channel** as **auto**, **release**, **beta**,
+or **alpha**. The workflow checks that both choices match the source version before
+building. A stable version like `0.4.2` uses **release**. To publish an older version,
+select its branch or tag.
+
+The standalone **Modrinth upload** workflow has the same version and channel controls,
+with **all** available for both Minecraft versions and loaders.
+
 ## Organization setup
 
 - Keep the existing organization secret named `MODRINTH_TOKEN`. Allow the

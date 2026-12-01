@@ -95,6 +95,13 @@ class PublisherChecks(unittest.TestCase):
                 publisher.prepare(root, root / 'bundle', '1.21.1', '0.4.0')
                 entries = publisher.load_bundle(root / 'bundle', '0.4.0', '1.21.1')
                 self.assertEqual({'release'}, {e['release_type'] for e in entries})
+                with patch.object(publisher, 'jar_metadata', return_value=digest) as verify:
+                    selected = publisher.load_bundle(root / 'bundle', '0.4.0', '1.21.1', 'fabric', selected_only=True)
+                    self.assertEqual(['fabric'], [entry['loader'] for entry in selected])
+                    self.assertEqual(1, verify.call_count)
+                    verify.reset_mock()
+                    publisher.load_bundle(root / 'bundle', '0.4.0', '1.21.1', 'fabric')
+                    self.assertEqual(2, verify.call_count)
                 manifest = root / 'bundle/1.21.1/manifest.json'
                 value = json.loads(manifest.read_text()); value['entries'][0]['release_type'] = 'alpha'
                 manifest.write_text(json.dumps(value))

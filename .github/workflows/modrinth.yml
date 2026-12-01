@@ -8,6 +8,11 @@ on:
         type: string
         default: ''
         required: false
+      channel:
+        description: Release channel (auto uses the version suffix)
+        type: choice
+        options: [auto, release, beta, alpha]
+        default: auto
       minecraft:
         description: Minecraft target (all for the complete release)
         type: choice
@@ -31,6 +36,9 @@ on:
       release:
         type: string
         default: ''
+      channel:
+        type: string
+        default: auto
       minecraft:
         type: string
         default: all
@@ -72,6 +80,7 @@ jobs:
           MODRINTH_PROJECT_ID: ${{ inputs.project_id || vars.MODRINTH_PROJECT_ID || 'guardians' }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           RELEASE: ${{ inputs.release }}
+          CHANNEL: ${{ inputs.channel || 'auto' }}
           MINECRAFT: ${{ inputs.minecraft }}
           LOADER: ${{ inputs.loader }}
           SHARED_BASE_ARTIFACT: ${{ inputs.shared_base_artifact || false }}
@@ -80,12 +89,12 @@ jobs:
           test -n "$MODRINTH_PROJECT_ID" || { echo 'Set Guardian MODRINTH_PROJECT_ID or the project_id input'; exit 1; }
           test -n "$MODRINTH_TOKEN" || { echo 'Allow this repository access to the organization MODRINTH_TOKEN secret'; exit 1; }
           case "$LOADER" in all|fabric|neoforge) ;; *) echo 'Unsupported loader'; exit 1 ;; esac
-          python scripts/prepare_modrinth.py access
-          matrix_args=(--release "$RELEASE" --minecraft "$MINECRAFT")
+          matrix_args=(--release "$RELEASE" --channel "$CHANNEL" --minecraft "$MINECRAFT")
           if [ "$SHARED_BASE_ARTIFACT" = true ]; then
             matrix_args+=(--shared-base-artifact)
           fi
           matrix=$(python scripts/prepare_modrinth.py matrix "${matrix_args[@]}")
+          python scripts/prepare_modrinth.py access
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   build:

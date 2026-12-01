@@ -45,6 +45,15 @@ def release_type(release):
     return 'release' if match.group(1) is None else 'alpha' if match.group(1) == 'alpha' else 'beta'
 
 
+def resolve_release(repo, requested='', channel='auto'):
+    version = properties(repo / 'gradle.properties')['modVersion']
+    release = version.split('+', 1)[0]
+    require(not requested or requested == release, 'Requested version does not match checked-out Guardian version ' + release)
+    kind = release_type(release)
+    require(channel in ('auto', kind), f'Channel {channel} does not match {release} ({kind})')
+    return version, kind
+
+
 def release_notes(repo, release):
     release_type(release)
     text = (repo / 'CHANGELOG.md').read_text(encoding='utf-8')
@@ -122,11 +131,12 @@ def prepare(repo, out, minecraft, release):
     return entries
 
 
-def load_bundle(bundle, release, minecraft='all', loader='all'):
+def load_bundle(bundle, release, minecraft='all', loader='all', *, selected_only=False):
     require(minecraft == 'all' or minecraft in VERSIONS, 'Unsupported target')
     require(loader == 'all' or loader in LOADERS, 'Unsupported loader')
     entries = []
     targets = VERSIONS if minecraft == 'all' else (minecraft,)
+    kind = release_type(release)
     for target in targets:
         root = bundle / target
         manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
@@ -138,15 +148,18 @@ def load_bundle(bundle, release, minecraft='all', loader='all'):
         for entry in manifest['entries']:
             require(entry['minecraft'] == target and entry['mod_version'] == release + '+' + target, 'Wrong manifest version')
             require(entry['version'] == entry['mod_version'] + '-' + entry['loader'], 'Wrong public version number')
-            require(entry.get('release_type', release_type(release)) == release_type(release), 'Wrong release type')
+            require(entry.get('release_type', kind) == kind, 'Wrong release type')
             require(entry['java'] == (25 if target.startswith('26.') else 21), 'Wrong Java target')
             require(entry['dependencies'] == list(DEPENDENCIES[entry['loader']]), 'Wrong loader dependencies')
             path = root / entry['file']
             require(path.resolve().parent == root.resolve() and path.suffix == '.jar', 'Unsafe artifact path')
+            selected = loader == 'all' or entry['loader'] == loader
+            if selected_only and not selected:
+                continue
             digest = jar_metadata(path, target, entry['loader'], entry['mod_version'], entry['java'])
             require(digest == entry['sha512'], 'Artifact changed after preparation')
-            if loader == 'all' or entry['loader'] == loader:
-                entries.append({**entry, 'release_type': release_type(release), 'file': path.as_posix(), 'notes': (root / 'RELEASE-NOTES.md').as_posix()})
+            if selected:
+                entries.append({**entry, 'release_type': kind, 'file': path.as_posix(), 'notes': (root / 'RELEASE-NOTES.md').as_posix()})
     return entries
 
 
@@ -198,6 +211,7 @@ def main():
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--bundle', type=Path, default=Path('build/modrinth'))
     parser.add_argument('--release', help='Defaults to the release in gradle.properties')
+    parser.add_argument('--channel', choices=('auto', 'release', 'beta', 'alpha'), default='auto')
     parser.add_argument('--minecraft', default='all')
     parser.add_argument('--loader', default='all')
     parser.add_argument('--shared-base-artifact', action='store_true',
@@ -210,6 +224,7 @@ def main():
     if args.command == 'access':
         result = check_remote([], args.project, os.environ.get('MODRINTH_TOKEN', ''))
     elif args.command == 'matrix':
+        resolve_release(args.repo, args.release, args.channel)
         release_notes(args.repo, args.release)
         require(args.minecraft == 'all' or args.minecraft in VERSIONS, 'Unsupported target')
         targets = VERSIONS if args.minecraft == 'all' else (args.minecraft,)
@@ -222,7 +237,8 @@ def main():
     elif args.command == 'prepare':
         result = prepare(args.repo, args.bundle, args.minecraft, args.release)
     else:
-        entries = load_bundle(args.bundle, args.release, args.minecraft, args.loader)
+        entries = load_bundle(args.bundle, args.release, args.minecraft, args.loader,
+                              selected_only=args.command == 'verify')
         result = entries if args.command == 'verify' else check_remote(entries, args.project, os.environ.get('MODRINTH_TOKEN', ''))
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
