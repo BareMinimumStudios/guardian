@@ -9,7 +9,7 @@ and `rc` versions remain prereleases; `rc` uses the platform's beta category.
 The exact version must match every selected target profile and its dated changelog section.
 Stable GitHub tags use the shared version, such as `v0.4.1`; each jar retains its Minecraft suffix.
 
-The **Publish** workflow with destination **all** builds the Minecraft 1.21.1 jars once and shares those files with Modrinth, CurseForge, and GitHub. The **modrinth_versions** control selects **active** or **all** for Modrinth. GitHub and CurseForge receive only 1.21.1. Modrinth builds the other selected versions in pairs of jobs at most. The optional WorldEdit adapter is attached to the GitHub release.
+In **Publish**, the **minecraft** selection applies to every destination. **active** builds both loaders for every active version. **all** also includes legacy ports. GitHub receives one release with all selected jars and the Fabric 1.21.1 WorldEdit adapter. CurseForge and Modrinth receive one file per Minecraft version and loader. Selecting all destinations reuses the same verified jars. Tag pushes publish the active set to GitHub only.
 
 ## Choose a destination, version and channel
 

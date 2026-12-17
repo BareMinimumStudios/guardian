@@ -51,7 +51,7 @@ on:
       project_id:
         type: string
         default: ''
-      shared_base_artifact:
+      shared_builds:
         type: boolean
         default: false
     secrets:
@@ -83,60 +83,28 @@ jobs:
           CHANNEL: ${{ inputs.channel || 'auto' }}
           MINECRAFT: ${{ inputs.minecraft }}
           LOADER: ${{ inputs.loader }}
-          SHARED_BASE_ARTIFACT: ${{ inputs.shared_base_artifact || false }}
         shell: bash
         run: |
           test -n "$MODRINTH_PROJECT_ID" || { echo 'Set Guardian MODRINTH_PROJECT_ID or the project_id input'; exit 1; }
           test -n "$MODRINTH_TOKEN" || { echo 'Allow this repository access to the organization MODRINTH_TOKEN secret'; exit 1; }
           case "$LOADER" in all|fabric|neoforge) ;; *) echo 'Unsupported loader'; exit 1 ;; esac
           matrix_args=(--release "$RELEASE" --channel "$CHANNEL" --minecraft "$MINECRAFT")
-          if [ "$SHARED_BASE_ARTIFACT" = true ]; then
-            matrix_args+=(--shared-base-artifact)
-          fi
           matrix=$(python scripts/prepare_modrinth.py matrix "${matrix_args[@]}")
           python scripts/prepare_modrinth.py access
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
-        with:
-          distribution: temurin
-          java-version: ${{ matrix.java }}
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
-        with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
-      - name: Build and test both loaders
-        env:
-          MINECRAFT: ${{ matrix.minecraft }}
-        shell: bash
-        run: |
-          chmod +x gradlew ports/gradlew
-          if [ "$MINECRAFT" = '1.21.1' ]; then
-            ./gradlew build --no-daemon --warning-mode all --max-workers=2 --no-parallel
-          else
-            ./ports/gradlew -p ports -PguardianTarget="$MINECRAFT" build --no-daemon --warning-mode all --max-workers=2 --no-parallel
-          fi
-      - name: Validate and prepare runtime jars
-        env:
-          RELEASE: ${{ inputs.release }}
-          MINECRAFT: ${{ matrix.minecraft }}
-        run: python scripts/prepare_modrinth.py prepare --release "$RELEASE" --minecraft "$MINECRAFT"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: guardian-modrinth-build-${{ matrix.minecraft }}
-          path: build/modrinth/
-          if-no-files-found: error
+    if: ${{ !inputs.shared_builds }}
+    uses: ./.github/workflows/build.yml
+    with:
+      release: ${{ inputs.release }}
+      channel: ${{ inputs.channel }}
+      minecraft: ${{ inputs.minecraft }}
 
   preflight:
-    needs: build
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || (inputs.shared_builds && needs.build.result == 'skipped')) }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.check.outputs.matrix }}
@@ -184,7 +152,7 @@ jobs:
 
   upload:
     needs: preflight
-    if: ${{ !inputs.dry_run && needs.preflight.outputs.count != '0' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && !inputs.dry_run && needs.preflight.outputs.count != '0' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
