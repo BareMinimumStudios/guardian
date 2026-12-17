@@ -161,6 +161,7 @@ class ItemOperationHost private constructor(
                     if (state != ItemOperationState.RECONCILING) return state
                     if (result in setOf(ItemReconciliationState.RESOLVED, ItemReconciliationState.ALREADY_RESOLVED, ItemReconciliationState.UNRESOLVED)) {
                         recoveryResolved = result != ItemReconciliationState.UNRESOLVED
+                        reason = recovery?.reason
                         recoveryWorker!!.close()
                         state = ItemOperationState.DRAINING
                     }

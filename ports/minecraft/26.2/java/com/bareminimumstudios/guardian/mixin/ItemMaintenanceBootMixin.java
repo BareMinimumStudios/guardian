@@ -4,13 +4,20 @@ import com.bareminimumstudios.guardian.platform.minecraft.ItemMaintenanceRecover
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.DirectoryLock;
+import com.bareminimumstudios.guardian.platform.minecraft.RecoveryWorldLock;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(MinecraftServer.class)
-public abstract class ItemMaintenanceBootMixin {
+public abstract class ItemMaintenanceBootMixin implements RecoveryWorldLock {
+    @Override
+    public DirectoryLock guardianRecoveryWorldLock() {
+        return ((ItemRecoveryStorageAccessor) storageSource).guardian$itemRecoveryLock();
+    }
+
     @Shadow @Final protected LevelStorageSource.LevelStorageAccess storageSource;
     @Shadow private boolean stopped;
     @Shadow protected abstract void onServerExit();

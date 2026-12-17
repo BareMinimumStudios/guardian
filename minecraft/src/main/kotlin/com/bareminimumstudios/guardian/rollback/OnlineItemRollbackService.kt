@@ -232,8 +232,14 @@ internal class OnlineItemRollbackService(
         if (!sameRequester(session.source,source) || !permitted(source)) return fail(source,"This operation belongs to another requester or permission was removed.")
         val host = session.host ?: return fail(source,"No item apply has started.")
         if (host.state != ItemOperationState.RECOVERY_REQUIRED || !host.isJournalDrained) return fail(source,"Operation must finish draining before reconciliation.")
-        return try { operations.reconcileOwned(host); session.cancelled=false; session.reportedRecovery=false; true }
-        catch (_: Exception) { fail(source,"Reconciliation cannot establish exclusive ownership; protection remains.") }
+        if (operations.recoveryPending(host)) return fail(source, "Reconciliation is already running for ${session.id}.")
+        return try {
+            operations.reconcileOwned(host)
+            session.cancelled = false
+            session.reportedRecovery = false
+            true
+        }
+        catch (_: Exception) { fail(source,"Reconciliation cannot establish exclusive ownership${session.checkpoint?.checkpoint?.let { " for ${it.playerName} (${it.playerId})" }.orEmpty()}; protection remains.") }
     }
 
     fun cancel(source: CommandSourceStack): Boolean {
@@ -262,10 +268,12 @@ internal class OnlineItemRollbackService(
                 }
                 clear(session)
             }
-            ItemOperationState.RECOVERY_REQUIRED -> if (!session.reportedRecovery) {
+            ItemOperationState.RECOVERY_REQUIRED -> if (!session.reportedRecovery && !operations.recoveryPending(host)) {
                 recordOutcome(session)
                 session.reportedRecovery=true
-                if (permitted(session.source)) fail(session.source,"Operation ${session.id} needs recovery; inventories remain protected. Use /guardian ${operationCommand(session.purpose)} reconcile, or recovery saved ${session.id}. Partial writes are never replayed automatically.")
+                val target = session.checkpoint?.checkpoint?.let { " for ${it.playerName} (${it.playerId})" }.orEmpty()
+                val detail = operations.recoveryFailure(host) ?: host.reason ?: "Persistent outcome could not be verified"
+                if (permitted(session.source)) fail(session.source,"Operation ${session.id}$target needs recovery. $detail; inventories remain protected. Use /guardian ${operationCommand(session.purpose)} reconcile, or recovery saved ${session.id}. Partial writes are never replayed automatically.")
             }
             else -> Unit
         }

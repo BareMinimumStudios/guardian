@@ -31,6 +31,7 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument
 import net.minecraft.core.registries.BuiltInRegistries
 import com.bareminimumstudios.guardian.rollback.BlockHistoryOperation
 import com.bareminimumstudios.guardian.GuardianRuntime
+import com.bareminimumstudios.guardian.storage.jdbc.DatabaseMaintenance
 import com.bareminimumstudios.guardian.config.GuardianConfig
 import com.bareminimumstudios.guardian.domain.BlockPosition
 import com.bareminimumstudios.guardian.domain.BlockBounds
@@ -73,7 +74,7 @@ object GuardianCommands {
     ) {
         val root = Commands.literal(name)
             .executes { context ->
-                context.source.sendSystemMessage(Component.literal("Guardian: use lookup/l, transactions, chat, whispers, sessions, commands, spy, entities, fluids, inspect/i, rollback/rb, restore/redo, purge, export, rollback-items, recover-items, restore-items, inventory, or status."))
+                context.source.sendSystemMessage(Component.literal("Guardian: use lookup/l, transactions, chat, whispers, sessions, commands, spy, entities, fluids, inspect/i, rollback/rb, restore/redo, purge, database, export, rollback-items, recover-items, restore-items, inventory, or status."))
                 1
             }
 
@@ -278,6 +279,24 @@ object GuardianCommands {
                 .then(Commands.argument("operation",StringArgumentType.word())
                     .suggests { context,builder -> if (authorized(context.source, permissions, ROLLBACK_PERMISSION, 3)) SharedSuggestionProvider.suggest(runtimeProvider()?.itemRecovery()?.suggestions(context.source) ?: emptyList(),builder) else Suggestions.empty() }
                     .executes { context -> executeRecovery(context.source,StringArgumentType.getString(context,"operation"),runtimeProvider()) })))
+        fun databaseAction(source: CommandSourceStack, action: String): Int {
+            if (!authorized(source, permissions, "guardian.database", 4)) return 0
+            val reply = runtimeProvider()?.database(action) ?: "Guardian is unavailable."
+            reply.lines().forEach { source.sendSystemMessage(Component.literal(it)) }
+            return 1
+        }
+        val database = Commands.literal("database")
+            .requires { authorized(it, permissions, "guardian.database", 4) }
+            .executes { databaseAction(it.source, "health") }
+        for (action in listOf("health", "preview", "cancel")) {
+            database.then(Commands.literal(action).executes { databaseAction(it.source, action) })
+        }
+        val checkDatabase = Commands.literal("check").executes { databaseAction(it.source, "metadata") }
+        for (target in DatabaseMaintenance.checks) {
+            checkDatabase.then(Commands.literal(target).executes { databaseAction(it.source, target) })
+        }
+        root.then(database.then(checkDatabase))
+
         root.then(Commands.literal("purge").requires { authorized(it.player?.createCommandSourceStack() ?: it,permissions,"guardian.purge",4) }
             .executes { context -> context.source.sendSystemMessage(Component.literal("Usage: /guardian purge preview t:30d [w:minecraft:overworld] [i:minecraft:stone] [e:minecraft:coal] | confirm <token> | cancel. Permanent history deletion, at most 1000 records per confirmation."));0 }
             .then(Commands.literal("preview").then(Commands.argument("age",StringArgumentType.greedyString())

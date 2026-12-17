@@ -1,55 +1,60 @@
-<p align="center" style="text-align: center;">
-<img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-header.png" alt="Guardian shield and wordmark" width="1080">
+<p align="center">
+  <img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-header.webp" alt="Guardian — server audit log, rollback and inventory recovery" width="100%">
 </p>
 
-<p align="center" style="text-align: center;">
-<a href="https://modrinth.com/mod/guardians"><img src="https://img.shields.io/badge/Modrinth-242424?logo=modrinth&amp;logoColor=F5F5F5&amp;style=for-the-badge" alt="Modrinth" height="28"></a>
-<a href="https://www.curseforge.com/minecraft/mc-mods/guardianex"><img src="https://img.shields.io/badge/CurseForge-323232?logo=curseforge&amp;logoColor=F5F5F5&amp;style=for-the-badge" alt="CurseForge" height="28"></a>
-<a href="https://github.com/BareMinimumStudios/guardian"><img src="https://img.shields.io/badge/Source-1A1A1A?logo=github&amp;logoColor=F5F5F5&amp;style=for-the-badge" alt="GitHub source" height="28"></a>
-<a href="https://github.com/BareMinimumStudios/guardian/issues"><img src="https://img.shields.io/github/issues/BareMinimumStudios/guardian?style=for-the-badge&amp;labelColor=1A1A1A&amp;color=404040" alt="Report an issue" height="28"></a>
-<a href="https://github.com/BareMinimumStudios/guardian/forks"><img src="https://img.shields.io/github/forks/BareMinimumStudios/guardian?style=for-the-badge&amp;labelColor=1A1A1A&amp;color=404040" alt="Forks" height="28"></a>
-<a href="https://github.com/BareMinimumStudios/guardian/stargazers"><img src="https://img.shields.io/github/stars/BareMinimumStudios/guardian?style=for-the-badge&amp;labelColor=1A1A1A&amp;color=404040" alt="Stars" height="28"></a>
+<p align="center">
+  <a href="https://modrinth.com/mod/guardians"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/modrinth.webp" alt="Modrinth" height="28"></a>
+  <a href="https://www.curseforge.com/minecraft/mc-mods/guardianex"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/curseforge.webp" alt="CurseForge" height="28"></a>
+  <a href="https://github.com/BareMinimumStudios/guardian"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/source.webp" alt="Source" height="28"></a>
 </p>
 
-<p align="center" style="text-align: center;"><strong>Fabric + NeoForge · Server-side</strong></p>
+<p align="center">
+  <a href="https://github.com/BareMinimumStudios/guardian/issues">Issues</a> ·
+  <a href="https://github.com/BareMinimumStudios/guardian/forks">Forks</a> ·
+  <a href="https://github.com/BareMinimumStudios/guardian/stargazers">Stars</a> ·
+  <a href="https://discord.gg/pcRw79hwey">Discord</a> ·
+  <a href="https://github.com/BareMinimumStudios/guardian/blob/main/docs/COMMANDS.md">Command guide</a>
+</p>
 
-Guardian gives server staff a searchable history of what happened in their world. Find out who broke a block, took items from a chest, or edited a sign. It runs on Fabric and NeoForge servers, and players can join without installing it.
+## Who emptied the chest?
 
-## Find out what happened
+Stand beside it, run `/guardian inspect` and right-click. Guardian shows who moved each item, how many they took or added, and when. Use `/guardian inspect ui` to browse the changed slots in a read-only menu.
 
-- **Inspect in-world.** Run `/guardian inspect`. Left-click for block history or right-click a container for item history. Use `/guardian inspect ui` for a read-only item viewer.
-- **Search an area.** `/guardian lookup r:10` shows block history within 10 blocks. `/guardian transactions r:10` searches item activity in the same area. Add player or time filters when you need them.
-- **Review staff logs.** Configure logging for chat, sessions, commands, and vanilla whispers. Guardian also tracks supported sign edits, entity activity, and world changes.
+**Guardian runs on Fabric and NeoForge servers. Players can join without installing it.**
 
-## Undo changes and recover items
+### Investigate a build
 
-- **Preview a rollback** with `/guardian rollback preview` for blocks or `/guardian rollback-items preview` for item transfers. Use `/guardian restore` or `/guardian restore-items` to redo supported changes.
-- **Recover recorded creative deletions** with `/guardian recover-items`.
-- **Restore a saved inventory** by finding a checkpoint with `/guardian inventory list` and checking it with `/guardian inventory restore preview`. A completed restore saves an undo checkpoint.
+Left-click a block in inspection mode to see who changed it. If a whole area was damaged, try `/guardian lookup r:10`. It includes every player and all retained block history within ten blocks. **Filters are optional.** Add `t:1h` for the last hour, or `u:Alex` for one player.
 
-Manual and optional automatic inventory checkpoints cover inventory, armor, offhand, ender chest, and supported equipment slots from Trinkets, Curios, Accessories, Cosmetic Armor Reworked, Tool Belt, Backpacked, and Traveler’s Backpack. Equipment support depends on the loader and mod version. See the [inventory guide](https://github.com/BareMinimumStudios/guardian/blob/main/docs/INVENTORY_BACKUPS.md) for setup, undo, and recovery.
+- **Follow items** through supported containers, hoppers, minecarts and modded displays. Search nearby transfers with `/guardian transactions r:10`.
+- **Trace world changes** including fire, explosions, fluid movement, growth, decay, pistons and falling blocks. Review sign edits, lectern use, item frames, taming, breeding and deaths.
+- **Review player activity** with session history and optional chat, command and vanilla whisper logging. Authorized staff can follow commands and whispers live. Disclose private logging to players before enabling it.
+- **Share evidence** with filtered file exports for staff review.
 
-## Install on your server
+### Recover what was lost
 
-1. Choose the download for your Minecraft version and loader. Guardian targets **1.21.1, 1.21.4–1.21.11, 26.1.2, and 26.2**. Use Java 21 for 1.21.x and Java 25 for 26.x.
-2. Install the dependencies listed for your download. Fabric uses Fabric API, Fabric Language Kotlin, and Fzzy Config. NeoForge uses Kotlin for Forge and Fzzy Config.
-3. Start the server and run `/guardian status` as an operator.
+**Damaged build?** Preview a block rollback before applying it. Redo supported changes if you need to reverse the repair.
 
-SQLite is included. Stop the server before copying `guardian/guardian.sqlite` for a backup or upgrade. See the [version support matrix](https://github.com/BareMinimumStudios/guardian/blob/main/docs/VERSION_SUPPORT.md) for loader requirements.
+**Missing items?** Reverse eligible transfers or recover recorded creative deletions. Guardian rechecks inventories before applying changes. Some events are available only for investigation.
 
-## Optional integrations
+**Cleared inventory?** Restore a manual or automatic checkpoint from before the loss. Guardian saves the current inventory first so you can undo the restore. Checkpoints include armor, offhand, ender chest and supported equipment from Trinkets, Curios, Accessories, Cosmetic Armor Reworked, Tool Belt, Backpacked and Traveler’s Backpack. Compatibility varies by version.
 
-- **Open Parties and Claims 0.33.0** can protect configured structures from player claims, with a configurable 50-block buffer by default. [Setup guide](https://github.com/BareMinimumStudios/guardian/blob/main/docs/STRUCTURE_CLAIMS.md)
-- **WorldEdit 7.3.8** is supported through a separate GPL adapter for Fabric 1.21.1. [Adapter guide](https://github.com/BareMinimumStudios/guardian/blob/main/worldedit-adapter/README.md)
+### Set up your server
 
-## Help and project links
+1. Choose your exact Minecraft version and loader. Regular builds cover **1.21.1, 1.21.11, 26.1.2 and 26.2**.
+2. Put Guardian and its dependencies in the server’s `mods` folder. Fabric needs Fabric API, Fabric Language Kotlin and Fzzy Config. NeoForge needs Kotlin for Forge and Fzzy Config.
+3. Start the server, run `/guardian status` as an operator and choose what to record in `config/guardian/main.toml`. History starts when logging is enabled.
 
-[Commands and permissions](https://github.com/BareMinimumStudios/guardian/blob/main/docs/COMMANDS.md) · [Changelog](https://github.com/BareMinimumStudios/guardian/blob/main/CHANGELOG.md) · [Discord](https://discord.gg/pcRw79hwey) · [License](https://github.com/BareMinimumStudios/guardian/blob/main/LICENSE)
+SQLite is included. Use `/guardian database health` to check storage and `/guardian database preview` to review your retention settings. **Automatic history deletion is off by default.**
+
+Optional integrations include [structure claim protection with OPAC](https://github.com/BareMinimumStudios/guardian/blob/main/docs/STRUCTURE_CLAIMS.md) and a [separate WorldEdit adapter for Fabric 1.21.1](https://github.com/BareMinimumStudios/guardian/blob/main/worldedit-adapter/README.md).
+
+[Commands and permissions](https://github.com/BareMinimumStudios/guardian/blob/main/docs/COMMANDS.md) · [Inventory recovery](https://github.com/BareMinimumStudios/guardian/blob/main/docs/INVENTORY_BACKUPS.md) · [Maintenance](https://github.com/BareMinimumStudios/guardian/blob/main/docs/MAINTENANCE.md) · [Changelog](https://github.com/BareMinimumStudios/guardian/blob/main/CHANGELOG.md) · [License](https://github.com/BareMinimumStudios/guardian/blob/main/LICENSE)
 
 ## Sponsor
 
-<p align="center" style="text-align: center;">
-<a href="https://bisecthosting.com/bareminimum"><img src="https://www.bisecthosting.com/partners/custom-banners/db76a74a-a111-4660-98b7-5a75c15a5951.png" alt="BisectHosting sponsor banner" width="1080"></a>
+<p align="center">
+  <a href="https://bisecthosting.com/bareminimum"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/bisecthosting.webp" alt="BisectHosting" width="837"></a>
 </p>
 
 Use code **`bareminimum`** to get **25% off your first month**!

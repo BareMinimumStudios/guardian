@@ -238,6 +238,12 @@ server files. This is a history extract, not a backup or an importable rollback 
 Exports can contain private text and saved item data. Keep them private.
 Use `/guardian export cancel` to cancel unfinished work.
 
+## Database maintenance
+
+Use `/guardian database preview` to review the configured retention policy without deleting anything.
+Check `/guardian database health` for the result, database size and cleanup status.
+See [SQLite maintenance](MAINTENANCE.md) for the check, cancel and compaction instructions.
+
 ## Delete old history
 
 Back up the database first.
@@ -316,6 +322,7 @@ explicitly denies a node, operator status does not override that denial.
 | `guardian.restore` | Block restore/redo; also required for item redo | 3 |
 | `guardian.restore.items` | Redo a completed item-transfer rollback; also requires `guardian.restore` | 3 |
 | `guardian.export` | Write bounded history files; also needs the category history grant | 4 |
+| `guardian.database` | Database health, retention preview, verification and cancellation | 4 |
 | `guardian.purge` | Preview/confirm/cancel old-history deletion | 4 |
 | `guardian.config.edit` | Fzzy Config editing | 3 |
 | `guardian.config.admin` | Fzzy Config administrative access | 4 |

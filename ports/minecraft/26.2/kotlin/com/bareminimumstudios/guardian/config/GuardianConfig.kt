@@ -96,6 +96,46 @@ class GuardianConfig : Config(Identifier.fromNamespaceAndPath(GuardianConstants.
         var commandExcludedRoots = ValidatedString("")
     }
 
+    var maintenance = Maintenance()
+    class Maintenance : ConfigSection() {
+        @RequiresAction(Action.RESTART)
+        var enabled = ValidatedBoolean(false)
+        @RequiresAction(Action.RESTART)
+        var intervalHours = ValidatedInt(24, 8760, 1)
+        @RequiresAction(Action.RESTART)
+        var batchSize = ValidatedInt(1000, 1000, 1)
+        @RequiresAction(Action.RESTART)
+        var maxBatches = ValidatedInt(10, 1000, 1)
+        @RequiresAction(Action.RESTART)
+        var pauseBetweenBatchesMs = ValidatedInt(500, 60000, 100)
+        @RequiresAction(Action.RESTART)
+        var pauseWhenServerLagging = ValidatedBoolean(true)
+        @RequiresAction(Action.RESTART)
+        var monitoring = ValidatedBoolean(true)
+        @RequiresAction(Action.RESTART)
+        var warningGiB = ValidatedInt(50, 100000, 0)
+        var retention = Retention()
+    }
+
+    class Retention : ConfigSection() {
+        @RequiresAction(Action.RESTART)
+        var blocks = ValidatedInt(90, 36500, 0)
+        @RequiresAction(Action.RESTART)
+        var transactions = ValidatedInt(60, 36500, 0)
+        @RequiresAction(Action.RESTART)
+        var chat = ValidatedInt(30, 36500, 0)
+        @RequiresAction(Action.RESTART)
+        var whispers = ValidatedInt(30, 36500, 0)
+        @RequiresAction(Action.RESTART)
+        var commands = ValidatedInt(30, 36500, 0)
+        @RequiresAction(Action.RESTART)
+        var sessions = ValidatedInt(30, 36500, 0)
+        @RequiresAction(Action.RESTART)
+        var entities = ValidatedInt(30, 36500, 0)
+        @RequiresAction(Action.RESTART)
+        var fluids = ValidatedInt(30, 36500, 0)
+    }
+
     /** Complete player inventory checkpoints. Automatic capture is opt-in and bounded. */
     var inventoryBackups = InventoryBackups()
     class InventoryBackups : ConfigSection() {

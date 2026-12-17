@@ -1,6 +1,8 @@
 # Release scope and acceptance
 
-Current testing checkpoint: `0.4.0-alpha.102+1.21.1`.
+The current release target is **0.4.3**. The original acceptance notes below cover earlier builds.
+
+Before enabling automatic deletion, use [the maintenance guide](MAINTENANCE.md) on a separate test world. Check that the default configuration retains expired history. Preview with short retention, then enable cleanup on the test copy only and confirm that recent rows, protected operations and checkpoints survive. Check tick times and the logging queue during cleanup on representative hardware.
 Original baseline assessment: 2026-10-29 against `0.4.0-alpha.96+1.21.1`.
 
 The owner separately authorized selected newer Minecraft ports on 2026-11-15, on Fabric

@@ -28,11 +28,27 @@ import java.util.UUID
 object ItemMaintenanceRecovery {
     const val PROPERTY="guardian.itemRecovery"
     private val logger=LoggerFactory.getLogger("Guardian/ItemRecovery")
-    @JvmStatic fun requested()=System.getProperty(PROPERTY)!=null
+    @JvmStatic fun requested()=System.getProperty(PROPERTY)!=null || System.getProperty("guardian.sqliteCompact") != null
 
     @JvmStatic fun run(server: MinecraftServer, access: LevelStorageSource.LevelStorageAccess, lock: DirectoryLock): Int {
         return try {
             check(server.isDedicatedServer && lock.isValid) { "Maintenance recovery requires the dedicated server's exclusive world lock" }
+            if (System.getProperty("guardian.sqliteCompact") != null) {
+                require(System.getProperty(PROPERTY) == null && System.getProperty("guardian.sqliteCompact") == "confirm") {
+                    "Use -Dguardian.sqliteCompact=confirm alone after taking a backup"
+                }
+                val directory = server.serverDirectory.toAbsolutePath().normalize().resolve("guardian")
+                val storage = StorageBackendFactory.create(GuardianConfigManager.config.storage, directory)
+                require(storage is SqliteStorageBackend)
+                storage.use {
+                    storage.open()
+                    check(lock.isValid)
+                    logger.info("Guardian offline compaction starting. Do not interrupt.")
+                    storage.compactOffline()
+                }
+                logger.info("Guardian compaction complete. Remove -Dguardian.sqliteCompact=confirm before starting gameplay.")
+                return 0
+            }
             val parts=System.getProperty(PROPERTY).split(':')
             require(parts.size in 2..3 && parts[0] in setOf("preview","apply")) { "Use -Dguardian.itemRecovery=preview:<operation UUID> or apply:<operation UUID>:<token>" }
             val id=UUID.fromString(parts[1]);require(id.toString()==parts[1])
@@ -72,7 +88,7 @@ object ItemMaintenanceRecovery {
 
     internal class Engine(private val world: Path, recoveryRoot: Path, private val journal: ItemRollbackProtectionJournal, private val lock: DirectoryLock) {
         private val files=ItemRecoveryFiles(world,recoveryRoot)
-        private fun receipt(id: UUID): ItemRollbackImageRecord {
+        internal fun receipt(id: UUID): ItemRollbackImageRecord {
             check(lock.isValid)
             val receipt=checkNotNull(journal.itemRollbackImages(id)) { "Complete protected inventory images are unavailable" }
             val images=receipt.images

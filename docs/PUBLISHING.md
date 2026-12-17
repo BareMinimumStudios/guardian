@@ -1,23 +1,24 @@
 # Upload Guardian to Modrinth
 
 Use **Actions → Modrinth upload → Run workflow** after pushing the release source.
-Leave the release field blank to use the version in `gradle.properties`. Select `all`
-for Minecraft and loader to prepare all 22 builds. Leave **dry_run** checked for the first run.
+Leave the release field blank to use the version in `gradle.properties`. The default **active** selection prepares eight jars across **1.21.1, 1.21.11, 26.1.2 and 26.2**.
+Choose **all** for Minecraft and loader to prepare all 22 builds. For a retry, select one Minecraft version and loader.
+The PowerShell wrapper uses the same default and accepts `-Minecraft all` or an exact version. Leave **dry_run** checked for the first run.
 A stable version such as `0.4.1` publishes as **release**. Numbered `alpha`, `beta`
 and `rc` versions remain prereleases; `rc` uses the platform's beta category.
 The exact version must match every selected target profile and its dated changelog section.
 Stable GitHub tags use the shared version, such as `v0.4.1`; each jar retains its Minecraft suffix.
 
-The **Publish** workflow with destination **all** builds the Minecraft 1.21.1 jars once and shares those files with Modrinth, CurseForge, and GitHub. Modrinth builds the remaining targets separately. The optional WorldEdit adapter is attached to the GitHub release.
+The **Publish** workflow with destination **all** builds the Minecraft 1.21.1 jars once and shares those files with Modrinth, CurseForge, and GitHub. The **modrinth_versions** control selects **active** or **all** for Modrinth. GitHub and CurseForge receive only 1.21.1. Modrinth builds the other selected versions in pairs of jobs at most. The optional WorldEdit adapter is attached to the GitHub release.
 
 ## Choose a destination, version and channel
 
 For GitHub, CurseForge, or all three destinations, use **Actions → Publish → Run workflow**.
 Choose **target** as GitHub, Modrinth, CurseForge, or **all**. The selected branch or tag
 provides the source. Leave **release** blank to use its version, or enter the exact
-Guardian version, such as `0.4.2`. Choose **channel** as **auto**, **release**, **beta**,
+Guardian version, such as `0.4.3`. Choose **channel** as **auto**, **release**, **beta**,
 or **alpha**. The workflow checks that both choices match the source version before
-building. A stable version like `0.4.2` uses **release**. To publish an older version,
+building. A stable version like `0.4.3` uses **release**. To publish an older version,
 select its branch or tag.
 
 The standalone **Modrinth upload** workflow has the same version and channel controls,

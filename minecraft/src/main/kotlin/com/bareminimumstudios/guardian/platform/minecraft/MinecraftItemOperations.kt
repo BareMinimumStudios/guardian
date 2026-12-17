@@ -30,12 +30,14 @@ internal class MinecraftItemOperations(
     private val scope = ItemOperationScope(journal) { }
     private class Entry(val host: ItemOperationHost, val lease: ItemOwnerCoordination.Lease) {
         var recovery: Recovery? = null
+        var recoveryFailure: String? = null
     }
     private class Recovery(val worker: ItemRollbackJournalWorker, val fence: CompletionStage<Void>, val quiescent: () -> Boolean) {
         var result: CompletableFuture<ItemRollbackRecord?>? = null
         var marking: CompletableFuture<Boolean>? = null
         val started = System.nanoTime()
         var closed = false
+        var stage = "inventory ownership check"
     }
     private val entries = arrayListOf<Entry>()
     private val restarts = arrayListOf<RestartRecoveryAdmission>()
@@ -86,6 +88,10 @@ internal class MinecraftItemOperations(
         host
     }
 
+    fun recoveryPending(host: ItemOperationHost) = entries.any { it.host === host && it.recovery != null }
+
+    fun recoveryFailure(host: ItemOperationHost) = entries.firstOrNull { it.host === host }?.recoveryFailure
+
     fun reconcileOwned(host: ItemOperationHost) {
         val entry = entries.single { it.host === host }
         requestRecovery(host) { MinecraftInventoryCoordination.ownsDetached(entry.lease) }
@@ -105,6 +111,7 @@ internal class MinecraftItemOperations(
         check(entry.recovery == null && host.state == ItemOperationState.RECOVERY_REQUIRED && host.isJournalDrained)
         check(quiescent()) { "Trusted physical quiescence is required" }
         val fence = MinecraftInventoryCoordination.retainedDiskFence(server, entry.lease)
+        entry.recoveryFailure = null
         entry.recovery = Recovery(ItemRollbackJournalWorker(journal), fence, quiescent)
     }
 
@@ -191,7 +198,11 @@ internal class MinecraftItemOperations(
             if(stopped)break
             val recovery=entry.recovery ?: continue
             try { advanceRecovery(entry,recovery) }
-            catch(_: Exception) { recovery.worker.close();recovery.closed=true }
+            catch (_: Exception) {
+                entry.recoveryFailure = "Reconciliation failed during ${recovery.stage}"
+                recovery.worker.close()
+                recovery.closed = true
+            }
             if(recovery.closed && recovery.worker.drained.toCompletableFuture().isDone)entry.recovery=null
         }
         entries.removeAll { it.host.state == ItemOperationState.COMPLETED && it.recovery == null }
@@ -199,19 +210,29 @@ internal class MinecraftItemOperations(
 
     private fun advanceRecovery(entry: Entry, recovery: Recovery) {
         if(recovery.closed)return
-        check(System.nanoTime()-recovery.started < TimeUnit.SECONDS.toNanos(10))
+        if (System.nanoTime()-recovery.started >= TimeUnit.SECONDS.toNanos(10)) {
+            entry.recoveryFailure = "Reconciliation timed out during ${recovery.stage}"
+            recovery.worker.close()
+            recovery.closed = true
+            return
+        }
+        recovery.stage = "inventory ownership check"
         check(recovery.quiescent() && entry.lease.isRetained(entry.lease.owners))
+        recovery.stage = "pending disk writes"
         val fence=recovery.fence.toCompletableFuture()
         if(!fence.isDone)return
         fence.join()
+        recovery.stage = "journal read"
         if(recovery.result==null) {
             recovery.result=recovery.worker.read(entry.lease.operationId).toCompletableFuture();return
         }
         val result=checkNotNull(recovery.result)
         if(!result.isDone)return
         val record=checkNotNull(result.join())
+        recovery.stage = "journal identity check"
         check(entry.host.matchesRecord(record)) { "Persistent recovery plan changed" }
         if(record.phase==ItemRollbackPhase.APPLYING) {
+            recovery.stage = "journal phase transition"
             if(recovery.marking==null) {recovery.marking=recovery.worker.markRecovery(record).toCompletableFuture();return}
             if(!recovery.marking!!.isDone)return
             check(recovery.marking!!.join())
@@ -222,8 +243,10 @@ internal class MinecraftItemOperations(
         recovery.worker.close()
         // The read/transition result is not proof that its worker has physically drained.
         if(!recovery.worker.drained.toCompletableFuture().isDone)return
+        recovery.stage = "read-only inventory binding"
         val session=MinecraftInventoryCoordination.bindReadOnlyInventories(server,entry.lease)
         val port=MinecraftBoundReconciliationPort(server,entry.lease,session,recovery.quiescent)
+        recovery.stage = "handoff to saved inventory verification"
         try { scope.reconcile(entry.host,record,port,recovery.fence) }
         catch(error: Exception) {port.close();throw error}
         recovery.closed=true

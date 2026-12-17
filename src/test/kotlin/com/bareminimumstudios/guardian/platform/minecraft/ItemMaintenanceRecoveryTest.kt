@@ -1,5 +1,6 @@
 package com.bareminimumstudios.guardian.platform.minecraft
 
+import com.bareminimumstudios.guardian.checkpoint.*
 import com.bareminimumstudios.guardian.storage.query.ContainerLookupQuery
 import com.bareminimumstudios.guardian.domain.*
 import com.bareminimumstudios.guardian.rollback.*
@@ -80,6 +81,56 @@ class ItemMaintenanceRecoveryTest {
         }
         override fun close() { db.close();lock.close() }
     }
+    @Test fun startupVerifiesCheckpointAfterInterruptionWithoutRewritingPlayerData() {
+        for (scenario in listOf("complete", "original", "mixed", "missing")) Fixture(withPartialPlayer = scenario != "original").use { f ->
+            val matches = scenario == "complete"
+            val path = f.base.resolve("checkpoint.sqlite")
+            val id = UUID.randomUUID()
+            val limits = InventoryCheckpointLimits()
+            fun checkpoint(reason: InventoryCheckpointReason, time: Long, stack: ItemStackSnapshot) =
+                InventoryCheckpoint(UUID.randomUUID(), f.player.playerId, "Alex", time, GuardianMinecraftVersion.current,
+                    reason, ResourceId.parse("minecraft:overworld"), BlockPosition(0,64,0),
+                    InventorySnapshot((0..40).associate { ItemSlotAddress(f.player,it) to if (it == 0) stack else f.empty }))
+            val target = checkpoint(InventoryCheckpointReason.MANUAL, 100, f.item)
+            val before = checkpoint(InventoryCheckpointReason.BEFORE_RESTORE, 200, f.empty)
+            if (scenario == "mixed") {
+                val tag = NbtIo.readCompressed(f.playerFile, NbtAccounter.create(16L*1024*1024))
+                val list = tag.get("Inventory") as ListTag
+                list.add((list[0] as CompoundTag).copy().apply { putByte("Slot", 1) })
+                NbtIo.writeCompressed(tag, f.playerFile)
+            }
+            SqliteStorageBackend(path).use { db ->
+                db.open()
+                db.saveInventoryCheckpoint(target, limits)
+                val record = db.prepareCheckpointRestore(id, 200, target.checkpointId, before,
+                    CheckpointRequester(UUID.randomUUID(), "Admin"), limits)
+                assertTrue(db.protectItemRollback(record, before.inventory))
+                assertTrue(db.transitionItemRollback(id, ItemRollbackPhase.PREPARED, ItemRollbackPhase.APPLYING))
+            }
+            val bytes = Files.readAllBytes(f.playerFile)
+            val timestamp = Files.getLastModifiedTime(f.playerFile)
+            SqliteStorageBackend(path).use { db ->
+                db.open()
+                val folder = if (scenario == "missing") f.world.resolve("empty").also { Files.createDirectory(it) } else f.playerFile.parent
+                fun finish() = CheckpointStartupRecovery.finish(db, f.world, folder, f.base, f.lock, registries)
+                if (matches) {
+                    finish()
+                    ItemRollbackStartupGuard.verify(db)
+                } else {
+                    assertFails { finish() }
+                    assertFailsWith<ItemRollbackStartupRefused> { ItemRollbackStartupGuard.verify(db) }
+                }
+            }
+            SqliteStorageBackend(path).use { db ->
+                db.open()
+                assertEquals(matches, db.itemRollbackImages(id)!!.acknowledged)
+                assertEquals(!matches, db.itemRollbackProtected(id))
+            }
+            assertContentEquals(bytes, Files.readAllBytes(f.playerFile))
+            assertEquals(timestamp, Files.getLastModifiedTime(f.playerFile))
+        }
+    }
+
     @Test fun unstartedProtectedOperationCancelsWithoutReadingOrCreatingMissingPlayerData() = Fixture(preparedOnly=true).use { f ->
         Files.delete(f.playerFile)
         val region=Files.readAllBytes(f.regionFile)

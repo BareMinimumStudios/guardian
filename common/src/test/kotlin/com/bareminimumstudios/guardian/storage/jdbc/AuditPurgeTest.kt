@@ -7,6 +7,7 @@ import com.bareminimumstudios.guardian.storage.purge.*
 import com.bareminimumstudios.guardian.storage.query.*
 import java.nio.file.Files
 import java.sql.DriverManager
+import java.sql.SQLException
 import java.util.UUID
 import kotlin.test.*
 import org.junit.jupiter.api.Test
@@ -21,6 +22,123 @@ class AuditPurgeTest {
         return ContainerTransactionSnapshot(UUID.randomUUID(),time,actor,1,ContainerAction.PICKUP,listOf(ItemSlotChange(ItemSlotAddress(owner,0),ItemStackSnapshot.EMPTY,coal),ItemSlotChange(ItemSlotAddress(player,0),coal,ItemStackSnapshot.EMPTY)),listOf(owner))
     }
     private fun activity(time: Long,kind:PlayerActivityKind=PlayerActivityKind.CHAT)=PlayerActivity(timestampEpochMillis=time,actor=actor,kind=kind,text=if(kind==PlayerActivityKind.CHAT)"fixture"else null)
+    @Test fun maintenanceIsBoundedAndKeepsDisabledAndRecentHistory() {
+        val path = Files.createTempDirectory("guardian maintenance").resolve("audit.sqlite")
+        val now = 4 * 86_400_000L
+        SqliteStorageBackend(path).use { db ->
+            db.open()
+            val maintenance = SqliteMaintenance(db)
+            val chat = RetentionRule(PurgeKind.ACTIVITY, 1, PlayerActivityKind.CHAT)
+            val login = RetentionRule(PurgeKind.ACTIVITY, 0, PlayerActivityKind.LOGIN)
+            val logs = listOf(activity(1), activity(2), activity(chat.cutoff(now)), activity(1, PlayerActivityKind.LOGIN))
+            db.append(logs)
+            val preview = maintenance.preview(listOf(chat, login), now) { true }
+            assertTrue("chat 3/2" in preview && "login 1/off" in preview)
+            assertFails { maintenance.cleanup(login, now, 1) { true } }
+            assertNull(maintenance.cleanup(chat, now, 1) { false })
+            assertEquals(1L, maintenance.cleanup(chat, now, 1) { true }?.removed)
+            assertEquals(1L, maintenance.cleanup(chat, now, 16) { true }?.removed)
+            assertTrue("chat 1/0" in maintenance.preview(listOf(chat), now) { true })
+            assertFails { maintenance.verify("full") { false } }
+            for (target in listOf("full","inventory","blocks","activity","items","entities","fluids","metadata"))
+                assertTrue("passed" in maintenance.verify(target) { true })
+            db.compactOffline()
+            assertEquals(2L, db.previewPurge(now, 10).eligible.activity)
+        }
+    }
+
+    @Test fun maintenanceHonorsJournalAndStorageFaults() {
+        SqliteStorageBackend(Files.createTempDirectory("guardian-maint").resolve("audit.sqlite")).use { db ->
+            db.open()
+            val maintenance = SqliteMaintenance(db)
+            val blocks = RetentionRule(PurgeKind.BLOCK, 1)
+            val items = RetentionRule(PurgeKind.CONTAINER, 1)
+            val transaction = item(20_000_000L)
+            db.append(listOf(block(1), block(2), ContainerAuditEntry(transaction)))
+            assertEquals(1L, maintenance.cleanup(blocks, 100000000L, 1) { true }?.removed)
+            db.prepareItemRollback(UUID.randomUUID(), 20_000_001L, listOf(transaction))
+            for (rule in listOf(items, blocks)) {
+                val slice = assertNotNull(maintenance.cleanup(rule, 100000000L, 1) { true })
+                assertTrue(slice.protected)
+                assertEquals(0L, slice.removed)
+            }
+            db.observeFailure(SQLException("busy", "", 5))
+            assertNull(maintenance.fault)
+            db.observeFailure(SQLException("corrupt", "", 11))
+            assertNotNull(maintenance.fault)
+            assertFails { maintenance.cleanup(items, 100000000L, 1) { true } }
+        }
+    }
+
+    @Test fun maintenanceDefaultDoesNotDeleteAndSlowTicksPauseWork() {
+        SqliteStorageBackend(Files.createTempDirectory("guardian-schedule").resolve("audit.sqlite")).use { db ->
+            db.open()
+            db.append(List(12) { activity(1) })
+            var now = 0L
+            val rules = listOf(RetentionRule(PurgeKind.ACTIVITY, 30, PlayerActivityKind.CHAT))
+            val defaults = MaintenancePolicy(rules, monitoring = false)
+            val disabled = DatabaseMaintenance(SqliteMaintenance(db), defaults) { now }
+            repeat(6300) { now += 50_000_000L; disabled.tick(false,false) }
+            disabled.stop().join()
+            assertEquals(12L, db.previewPurge(100).eligible.activity)
+            val service = DatabaseMaintenance(SqliteMaintenance(db), defaults.copy(enabled=true, batchSize=3, maxBatches=2)) { now }
+            try {
+                now += 400_000_000_000L
+                service.tick(false,false)
+                assertFalse(service.writing())
+                repeat(110) { now += 50_000_000L; service.tick(false,true) }
+                assertFalse(service.writing())
+                repeat(110) { now += 50_000_000L; service.tick(true,false) }
+                assertFalse(service.writing())
+                for (step in 1..500) {
+                    now += 50_000_000L
+                    service.tick(false,false)
+                    if ("Cleanup completed" in service.status()) break
+                    Thread.sleep(5)
+                }
+                assertTrue("Cleanup completed" in service.status(), service.status())
+                assertEquals(6L, db.previewPurge(100).eligible.activity)
+                assertTrue("Deleted since start: 6" in service.status())
+            } finally { service.stop().join() }
+        }
+    }
+
+    @Test fun monitorAndPreviewNeverDeleteAndCommandCancellationDefersTheRun() {
+        SqliteStorageBackend(Files.createTempDirectory("guardian-monitor").resolve("audit.sqlite")).use { db ->
+            db.open()
+            db.append(listOf(activity(1), activity(2, PlayerActivityKind.LOGOUT), block(1), ContainerAuditEntry(item(1))))
+            val rules = listOf(
+                RetentionRule(PurgeKind.BLOCK, 90), RetentionRule(PurgeKind.CONTAINER, 60),
+                RetentionRule(PurgeKind.ACTIVITY, 30, PlayerActivityKind.CHAT),
+                RetentionRule(PurgeKind.ENTITY, 30), RetentionRule(PurgeKind.FLUID, 30)
+            )
+            val store = SqliteMaintenance(db)
+            for (rule in rules) assertTrue("sample readable" in store.monitor(rule) { true })
+            var now = 0L
+            val service = DatabaseMaintenance(store, MaintenancePolicy(rules, enabled=true, pauseWhenLagging=false)) { now }
+            fun advanceUntil(text: String) {
+                for (step in 1..500) {
+                    now += 50_000_000L
+                    service.tick(false,false)
+                    if (text in service.status()) return
+                    Thread.sleep(5)
+                }
+                fail(service.status())
+            }
+            try {
+                now = 61_000_000_000L
+                advanceUntil("metadata check passed")
+                assertTrue("Started" in service.request("preview"))
+                advanceUntil("chat 1/1")
+                service.request("cancel")
+                now += 400_000_000_000L
+                service.tick(false,false)
+                assertFalse(service.writing())
+                assertEquals(4L, db.previewPurge(100).eligible.total)
+            } finally { service.stop().join() }
+        }
+    }
+
     private fun stores(test:(QueryableStorageBackend)->Unit) {
         listOf<QueryableStorageBackend>(InMemoryStorageBackend(),SqliteStorageBackend(Files.createTempDirectory("purge-sqlite").resolve("audit.db")),DuckDbStorageBackend(Files.createTempDirectory("purge-duck").resolve("audit.db"))).forEach { it.use { db->db.open();test(db) } }
     }

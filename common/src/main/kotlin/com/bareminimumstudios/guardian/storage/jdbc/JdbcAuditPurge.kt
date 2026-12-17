@@ -55,6 +55,42 @@ internal class JdbcAuditPurge(private val connection: Connection) {
         }
         return AuditPurgePlan(cutoff,eligible,protected,candidates.sortedWith(compareBy<PurgeCandidate>{it.time}.thenBy{it.kind}.thenBy{it.key}).take(limit),scope)
     }
+    // SQLite maintenance only. Use the time indexes and never count the full history on the writer.
+    fun maintenancePlan(rule: RetentionRule, cutoff: Long, limit: Int): AuditPurgePlan {
+        require(limit in 1..1000 && cutoff >= 0 && rule.days > 0)
+        val source = sources.single { it.kind == rule.kind }
+        val activity = if (rule.activity == null) "" else "kind = ? AND "
+        val rows = mutableListOf<PurgeCandidate>()
+        val sql = "SELECT ${source.key},time FROM ${source.table} WHERE ${activity}time < ? AND (${source.predicate}) ORDER BY time LIMIT ?"
+        connection.prepareStatement(sql).use { q ->
+            var index = 1
+            rule.activity?.let { q.setString(index++, it.name) }
+            q.setLong(index++, cutoff)
+            q.setInt(index, limit)
+            q.executeQuery().use { r ->
+                while (r.next()) rows += PurgeCandidate(rule.kind, r.getString(1), r.getLong(2))
+            }
+        }
+        return AuditPurgePlan(cutoff, PurgeCounts(), PurgeCounts(), rows)
+    }
+
+    fun journalHoldsHistory(): Boolean = connection.createStatement().use { statement ->
+        statement.executeQuery("SELECT $noJournal").use { it.next() && !it.getBoolean(1) }
+    }
+
+    fun remaining(rule: RetentionRule): String {
+        val source = sources.single { it.kind == rule.kind }
+        val where = if (rule.activity == null) "" else " WHERE kind = ?"
+        return connection.prepareStatement("SELECT count(*) FROM (SELECT 1 FROM ${source.table}$where LIMIT 10001)").use { q ->
+            rule.activity?.let { q.setString(1, it.name) }
+            q.executeQuery().use { r ->
+                check(r.next())
+                val count = r.getInt(1)
+                if (count > 10000) "10000+" else count.toString()
+            }
+        }
+    }
+
     fun apply(plan: AuditPurgePlan, permitted: () -> Boolean): AuditPurgeResult {
         check(permitted()) { "Purge authorization withdrawn" }
         connection.autoCommit=false

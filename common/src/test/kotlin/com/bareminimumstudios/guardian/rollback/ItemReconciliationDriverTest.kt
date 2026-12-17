@@ -83,8 +83,8 @@ class ItemReconciliationDriverTest {
     @Test fun recoveryRecordCompletesOnlyFromExactSavedAndLiveExpectedImages() = Fixture(ItemRollbackPhase.RECOVERY_REQUIRED).use {f->
         f.finish();assertEquals(ItemReconciliationState.RESOLVED,f.driver.state);assertEquals(ItemRollbackPhase.COMPLETED,f.db.itemRollback(f.record.operationId)?.phase)
     }
-    @Test fun missingTrustedQuiescenceRefusesBeforeSavedReads() = Fixture().use {f->f.quiescent=false;f.finish();f.held();assertEquals(0,f.savedReads)}
-    @Test fun changedUnloggedLiveComponentsRefuseBeforeSavedReads() = Fixture().use {f->f.live[a.copy(index=1)]=spare.copy(itemData=BinaryPayload.of(byteArrayOf(18)));f.finish();f.held();assertEquals(0,f.savedReads)}
+    @Test fun missingTrustedQuiescenceRefusesBeforeSavedReads() = Fixture().use {f->f.quiescent=false;f.finish();f.held();assertEquals(0,f.savedReads);assertEquals("Inventory ownership or idle check failed before reading",f.driver.reason)}
+    @Test fun changedUnloggedLiveComponentsRefuseBeforeSavedReads() = Fixture().use {f->f.live[a.copy(index=1)]=spare.copy(itemData=BinaryPayload.of(byteArrayOf(18)));f.finish();f.held();assertEquals(0,f.savedReads);assertEquals("Live inventory differs at slot 1",f.driver.reason)}
     @Test fun partialLiveStateCannotReleaseEvenIfSavedStateMatches() = Fixture().use {f->f.live[b]=item;f.finish();f.held();assertEquals(0,f.savedReads)}
     @Test fun changedSavedTransferSlotRefusesAcknowledgment() = Fixture().use {f->f.transform={InventorySnapshot(it.slots.toMutableMap().also {m->m[m.keys.first {a->a.index==0}]=item})};f.finish();f.held()}
     @Test fun omittedEmptySavedSlotRefusesCompleteComparison() = Fixture().use {f->f.transform={InventorySnapshot(it.slots.filterKeys {a->a.index!=2})};f.finish();f.held()}

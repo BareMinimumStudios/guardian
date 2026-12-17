@@ -79,18 +79,18 @@ class ItemReconciliationDriver(
                         if(record.phase!=ItemRollbackPhase.COMPLETED)return refuse("Acknowledged receipt has a nonterminal journal")
                         state=ItemReconciliationState.ALREADY_RESOLVED
                     } else {
-                        if(!current())return refuse("Trusted quiescence, identity or complete live contents are unavailable")
+                        if(!current())return refuse(liveFailure)
                         state=ItemReconciliationState.READING_SAVED
                     }
                 }
                 ItemReconciliationState.READING_SAVED -> {
-                    if(!current())return refuse("Owners changed during saved-state reads")
+                    if(!current())return refuse(liveFailure)
                     if(readingSaved!=null) {
                         if(!readingSaved!!.isDone)return state
                         val owner=checkNotNull(savingOwner)
                         val value=readingSaved!!.join() ?: return refuse("Saved owner image is unavailable")
                         val wanted=checkNotNull(images).expected.slots.filterKeys { it.owner==owner }
-                        if(value.slots!=wanted)return refuse("Complete saved contents differ from the expected image")
+                        if(value.slots!=wanted)return refuse("Saved inventory differs at slot ${wanted.keys.firstOrNull { wanted[it]!=value.slots[it] }?.index ?: "unknown"}")
                         saved.putAll(value.slots);readingSaved=null;savingOwner=null
                     }
                     if(remaining.isEmpty()) {
@@ -101,12 +101,13 @@ class ItemReconciliationDriver(
                         savingOwner=remaining.removeFirst()
                         readingSaved=port.readSavedOwner(checkNotNull(savingOwner)).thenApply { it }.toCompletableFuture()
                         if(state!=ItemReconciliationState.READING_SAVED)return state
-                        if(!current())return refuse("Owners changed while a saved read started")
+                        if(!current())return refuse(liveFailure)
                     }
                 }
                 ItemReconciliationState.RECHECKING_JOURNAL -> if(read!!.isDone) {
                     if(!sameSaveRecord(record,read!!.join()))return refuse("Journal changed before acknowledgment")
-                    if(!current() || saved!=checkNotNull(images).expected.slots)return refuse("Final complete image or quiescence check failed")
+                    if(!current())return refuse(liveFailure)
+                    if(saved!=checkNotNull(images).expected.slots)return refuse("Final complete image or quiescence check failed")
                     if(state!=ItemReconciliationState.RECHECKING_JOURNAL)return state
                     // This is the decision point. The trusted port has excluded mutations and drained
                     // old I/O; a late database acknowledgment records this verified outcome.
@@ -129,16 +130,28 @@ class ItemReconciliationDriver(
                 }
                 else -> Unit
             }
-        } catch (_: Exception) {return refuse("Reconciliation failed")}
+        } catch (_: Exception) {return refuse("Reconciliation failed during $state")}
         finally {advancing=false}
         return state
     }
     /** Does not cancel started reads/acknowledgments or close the caller-owned worker/backend. */
     fun stop() {checkThread();if(!terminal())refuse("Reconciliation stopped")}
+    private var liveFailure = ""
     private fun current(): Boolean {
+        liveFailure = "Inventory ownership or idle check failed before reading"
         if(terminal() || !port.isExclusiveAndQuiescent(owners) || terminal())return false
         val live=port.readLiveOwners(owners)
-        return !terminal() && port.isExclusiveAndQuiescent(owners) && !terminal() && live?.slots==images?.expected?.slots
+        liveFailure = "Inventory ownership or idle check failed after reading"
+        if(terminal() || !port.isExclusiveAndQuiescent(owners) || terminal())return false
+        if (live == null) {
+            liveFailure = "Live inventory could not be read"
+            return false
+        }
+        val wanted = checkNotNull(images).expected.slots
+        if (live.slots == wanted) return true
+        val slot = wanted.keys.firstOrNull { wanted[it] != live.slots[it] }
+        liveFailure = "Live inventory differs at slot ${slot?.index ?: "unknown"}"
+        return false
     }
     private fun terminal()=state in setOf(ItemReconciliationState.RESOLVED,ItemReconciliationState.ALREADY_RESOLVED,ItemReconciliationState.UNRESOLVED)
     private fun refuse(message: String): ItemReconciliationState {

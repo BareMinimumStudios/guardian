@@ -32,6 +32,7 @@ import com.bareminimumstudios.guardian.storage.codec.BlockPropertiesCodec
 import com.bareminimumstudios.guardian.storage.query.BlockLookupQuery
 import com.bareminimumstudios.guardian.storage.query.BlockRollbackState
 import com.bareminimumstudios.guardian.storage.query.StoredBlockChange
+import org.slf4j.LoggerFactory
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
@@ -39,6 +40,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.sql.Connection
+import java.sql.SQLException
 import java.sql.DriverManager
 import java.sql.PreparedStatement
 import java.sql.ResultSet
@@ -56,6 +58,43 @@ abstract class JdbcStorageBackend(
     private val driverClassName: String
 ) : QueryableStorageBackend, ItemRollbackProtectionJournal, InventoryCheckpointStore {
     private val lock = ReentrantLock()
+    internal val databasePath get() = path
+    @Volatile var storageFault: String? = null
+        private set
+
+    internal fun observeFailure(error: Throwable) {
+        if (id != "sqlite") return
+        val code = generateSequence(error) { it.cause }.take(8).filterIsInstance<SQLException>()
+            .map { it.errorCode and 255 }.firstOrNull { it in setOf(11, 26, 10, 13, 8, 14) } ?: return
+        val detail = when (code) {
+            11 -> "SQLite reported corruption"
+            26 -> "Invalid SQLite database format"
+            13 -> "Storage full"
+            8 -> "Storage read-only"
+            else -> "Storage I/O or open error"
+        }
+        markFault("$detail (SQLite code $code)")
+    }
+
+    internal fun markFault(detail: String) {
+        if (storageFault == null) {
+            storageFault = detail
+            LoggerFactory.getLogger("Guardian/Storage").error("{}. Automatic deletion suspended. Preserve the database and investigate.", detail)
+        }
+    }
+
+    private inline fun <T> guarded(action: () -> T): T = lock.withLock {
+        try { action() } catch (error: Exception) {
+            observeFailure(error)
+            throw error
+        }
+    }
+
+    internal fun <T> whenIdle(action: (Connection) -> T): T? {
+        if (!lock.tryLock()) return null
+        try { return guarded { action(requireConnection()) } }
+        finally { lock.unlock() }
+    }
     private var connection: Connection? = null
     private var fileLockChannel: FileChannel? = null
     private var databaseFileLock: FileLock? = null
@@ -67,7 +106,12 @@ abstract class JdbcStorageBackend(
     private val blockDataMappings = MappingRegistry("ex_blockdata_map", "data", "blockdata", allocator)
     private val actorCodec = ActorDatabaseCodec(allocator)
 
-    override fun open() = lock.withLock {
+    override fun open() = guarded {
+        val log = LoggerFactory.getLogger("Guardian/Storage")
+        val start = System.nanoTime()
+        fun elapsed() = (System.nanoTime() - start) / 1_000_000
+        log.info("Opening {} database {} ({} MiB)", id, path.fileName,
+            if (Files.isRegularFile(path)) Files.size(path) / 1048576 else 0)
         check(connection == null) { "Storage backend $id is already open" }
         try {
             Class.forName(driverClassName)
@@ -87,7 +131,9 @@ abstract class JdbcStorageBackend(
             throw t
         }
         try {
+            log.info("Database connection established in {} ms. Configuring storage.", elapsed())
             configureConnection(opened)
+            log.info("Checking database schema at {} ms", elapsed())
             val schemaVersion = SchemaMigrator().migrate(opened)
             val existingFormat = readMeta(opened, META_STORAGE_FORMAT)
             require(existingFormat == null || existingFormat == STORAGE_FORMAT) {
@@ -98,7 +144,8 @@ abstract class JdbcStorageBackend(
             require(persistedCodec == null || persistedCodec == BlockPropertiesCodec.VERSION) {
                 "Unsupported block-properties codec version $persistedCodec; this build supports ${BlockPropertiesCodec.VERSION}"
             }
-            val integrity = if (!previousClean) runIntegrityCheck(opened) else IntegrityResult(false, true)
+            log.info("Schema {} ready at {} ms. Previous clean shutdown = {}", schemaVersion, elapsed(), previousClean)
+            val integrity = if (!previousClean || (id == "sqlite" && System.getProperty("guardian.sqliteCheck") == "full")) runIntegrityCheck(opened) else IntegrityResult(false, true)
             check(integrity.passed) { "Storage integrity check failed for $path" }
             writeMeta(opened, META_CLEAN_SHUTDOWN, "false")
             writeMeta(opened, META_SCHEMA_VERSION, schemaVersion.toString())
@@ -114,6 +161,7 @@ abstract class JdbcStorageBackend(
             // An interrupted apply is never replayed automatically. Keep its persistent owner claims.
             opened.createStatement().use { it.executeUpdate("UPDATE ex_item_rollback SET phase = 'RECOVERY_REQUIRED' WHERE phase = 'APPLYING'") }
             connection = opened
+            log.info("Database open completed in {} ms", elapsed())
         } catch (t: Throwable) {
             runCatching { opened.close() }
             releaseDatabaseFileLock()
@@ -121,8 +169,8 @@ abstract class JdbcStorageBackend(
         }
     }
 
-    override fun append(entries: List<LogEntry>): Unit = lock.withLock {
-        if (entries.isEmpty()) return@withLock
+    override fun append(entries: List<LogEntry>): Unit = guarded {
+        if (entries.isEmpty()) return@guarded
         val conn = requireConnection()
         require(entries.all { it is BlockChangeSnapshot || it is ContainerAuditEntry || it is PlayerActivity || it is EntityAuditEvent || it is FluidAuditEvent }) {
             "Unsupported audit entry"
@@ -179,7 +227,7 @@ abstract class JdbcStorageBackend(
         statement.executeUpdate()
     }
 
-    override fun lookupEntities(query: EntityLookupQuery): List<EntityAuditEvent> = lock.withLock {
+    override fun lookupEntities(query: EntityLookupQuery): List<EntityAuditEvent> = guarded {
         val conn = requireConnection()
         val params = mutableListOf<Any>()
         val where = mutableListOf("e.kind IN (${query.kinds.joinToString(",") { "?" }})")
@@ -217,7 +265,7 @@ abstract class JdbcStorageBackend(
         values.forEachIndexed { index,value -> statement.setObject(index+1,value) };statement.executeUpdate()
     }
 
-    override fun lookupFluids(query: FluidLookupQuery): List<FluidAuditEvent> = lock.withLock {
+    override fun lookupFluids(query: FluidLookupQuery): List<FluidAuditEvent> = guarded {
         val conn = requireConnection()
         val params = mutableListOf<Any>()
         val where = mutableListOf("e.kind IN (${query.kinds.joinToString(",") { "?" }})")
@@ -255,7 +303,7 @@ abstract class JdbcStorageBackend(
         statement.setString(5, entry.kind.name); statement.setString(6, entry.text); statement.setString(7,entry.recipientUuid?.toString());statement.setString(8,entry.recipientName);statement.executeUpdate()
     }
 
-    override fun lookupActivity(query: PlayerActivityQuery): List<PlayerActivity> = lock.withLock {
+    override fun lookupActivity(query: PlayerActivityQuery): List<PlayerActivity> = guarded {
         val params = mutableListOf<Any>()
         val where = mutableListOf("kind IN (${query.kinds.joinToString(",") { "?" }})")
         query.kinds.forEach { params.add(it.name) }
@@ -305,7 +353,7 @@ abstract class JdbcStorageBackend(
         }
     }
 
-    override fun lookupContainers(query: ContainerLookupQuery): List<ContainerTransactionSnapshot> = lock.withLock {
+    override fun lookupContainers(query: ContainerLookupQuery): List<ContainerTransactionSnapshot> = guarded {
         val conn = requireConnection()
         val sql = StringBuilder("SELECT c.* FROM ex_container c JOIN ex_actor_map a ON a.id = c.actor WHERE 1=1")
         val actors = HistorySearchSql.actors(query.search, "a.uuid", "a.name", "a.kind = 1")
@@ -385,7 +433,7 @@ abstract class JdbcStorageBackend(
         return locations
     }
 
-    override fun lookupBlocks(query: BlockLookupQuery): List<StoredBlockChange> = lock.withLock {
+    override fun lookupBlocks(query: BlockLookupQuery): List<StoredBlockChange> = guarded {
         val conn = requireConnection()
         val sql = StringBuilder(
             """
@@ -484,7 +532,7 @@ abstract class JdbcStorageBackend(
     }
 
 
-    override fun setBlockRollbackState(rowIds: Collection<Long>, state: BlockRollbackState): Int = lock.withLock {
+    override fun setBlockRollbackState(rowIds: Collection<Long>, state: BlockRollbackState): Int = guarded {
         if (rowIds.isEmpty()) return 0
         val conn = requireConnection()
         conn.autoCommit = false
@@ -515,71 +563,71 @@ abstract class JdbcStorageBackend(
         }
     }
 
-    override fun flush() = lock.withLock {
+    override fun flush() = guarded {
         checkpoint(requireConnection())
     }
 
     override fun previewPurge(cutoff: Long, limit: Int) = previewPurge(cutoff,limit,PurgeScope())
-    override fun previewPurge(cutoff: Long, limit: Int, scope: PurgeScope) = lock.withLock { JdbcAuditPurge(requireConnection()).preview(cutoff,limit,scope) }
-    override fun applyPurge(plan: AuditPurgePlan, permitted: () -> Boolean) = lock.withLock { JdbcAuditPurge(requireConnection()).apply(plan,permitted) }
+    override fun previewPurge(cutoff: Long, limit: Int, scope: PurgeScope) = guarded { JdbcAuditPurge(requireConnection()).preview(cutoff,limit,scope) }
+    override fun applyPurge(plan: AuditPurgePlan, permitted: () -> Boolean) = guarded { JdbcAuditPurge(requireConnection()).apply(plan,permitted) }
 
-    override fun guardContainerHistory(rows: List<ContainerTransactionSnapshot>) = lock.withLock { ContainerOwnerIndex.guard(requireConnection(),rows) }
+    override fun guardContainerHistory(rows: List<ContainerTransactionSnapshot>) = guarded { ContainerOwnerIndex.guard(requireConnection(),rows) }
 
-    override fun prepareItemRollback(operationId: UUID, createdAt: Long, newestFirst: List<ContainerTransactionSnapshot>) = lock.withLock {
+    override fun prepareItemRollback(operationId: UUID, createdAt: Long, newestFirst: List<ContainerTransactionSnapshot>) = guarded {
         JdbcItemRollbackJournal(requireConnection()).prepare(operationId,createdAt,newestFirst)
     }
-    override fun prepareCreativeRecovery(operationId: UUID, createdAt: Long, newestFirst: List<ContainerTransactionSnapshot>) = lock.withLock {
+    override fun prepareCreativeRecovery(operationId: UUID, createdAt: Long, newestFirst: List<ContainerTransactionSnapshot>) = guarded {
         JdbcItemRollbackJournal(requireConnection()).prepare(operationId,createdAt,newestFirst,ItemRecoveryPurpose.CREATIVE_DELETION)
     }
-    override fun restorableItemRollbacks(limit: Int) = lock.withLock { JdbcItemRollbackJournal(requireConnection()).restorable(limit) }
-    override fun itemRestoreSource(operationId: UUID) = lock.withLock { JdbcItemRollbackJournal(requireConnection()).restoreSource(operationId) }
-    override fun prepareItemRestore(operationId: UUID, createdAt: Long, sourceOperation: UUID) = lock.withLock {
+    override fun restorableItemRollbacks(limit: Int) = guarded { JdbcItemRollbackJournal(requireConnection()).restorable(limit) }
+    override fun itemRestoreSource(operationId: UUID) = guarded { JdbcItemRollbackJournal(requireConnection()).restoreSource(operationId) }
+    override fun prepareItemRestore(operationId: UUID, createdAt: Long, sourceOperation: UUID) = guarded {
         JdbcItemRollbackJournal(requireConnection()).prepareRestore(operationId,createdAt,sourceOperation)
     }
-    override fun protectItemRollback(record: ItemRollbackRecord) = lock.withLock {
+    override fun protectItemRollback(record: ItemRollbackRecord) = guarded {
         JdbcItemRollbackJournal(requireConnection()).protect(record)
     }
-    override fun protectItemRollback(record: ItemRollbackRecord, original: InventorySnapshot) = lock.withLock {
+    override fun protectItemRollback(record: ItemRollbackRecord, original: InventorySnapshot) = guarded {
         JdbcItemRollbackJournal(requireConnection()).protect(record,original)
     }
-    override fun cancelUnstartedItemRollback(record: ItemRollbackRecord) = lock.withLock {
+    override fun cancelUnstartedItemRollback(record: ItemRollbackRecord) = guarded {
         JdbcItemRollbackJournal(requireConnection()).cancelUnstarted(record)
     }
-    override fun itemRollbackImages(operationId: UUID) = lock.withLock { JdbcItemRollbackJournal(requireConnection()).images(operationId) }
-    override fun acknowledgeItemRollback(record: ItemRollbackRecord, images: ItemRollbackImages, saved: InventorySnapshot) = lock.withLock {
+    override fun itemRollbackImages(operationId: UUID) = guarded { JdbcItemRollbackJournal(requireConnection()).images(operationId) }
+    override fun acknowledgeItemRollback(record: ItemRollbackRecord, images: ItemRollbackImages, saved: InventorySnapshot) = guarded {
         JdbcItemRollbackJournal(requireConnection()).acknowledge(record,images,saved)
     }
-    override fun checkpointRestoreSource(id: UUID) = lock.withLock { JdbcItemRollbackJournal(requireConnection()).checkpointSource(id) }
-    override fun checkpointRestoreLink(id: UUID) = lock.withLock { JdbcItemRollbackJournal(requireConnection()).checkpointLink(id) }
-    override fun prepareCheckpointRestore(id: UUID, time: Long, checkpoint: UUID, before: InventoryCheckpoint, requester: CheckpointRequester, limits: InventoryCheckpointLimits) = lock.withLock {
+    override fun checkpointRestoreSource(id: UUID) = guarded { JdbcItemRollbackJournal(requireConnection()).checkpointSource(id) }
+    override fun checkpointRestoreLink(id: UUID) = guarded { JdbcItemRollbackJournal(requireConnection()).checkpointLink(id) }
+    override fun prepareCheckpointRestore(id: UUID, time: Long, checkpoint: UUID, before: InventoryCheckpoint, requester: CheckpointRequester, limits: InventoryCheckpointLimits) = guarded {
         JdbcItemRollbackJournal(requireConnection()).prepareCheckpoint(id,time,checkpoint,before,requester,limits)
     }
-    override fun saveInventoryCheckpoint(checkpoint: InventoryCheckpoint, limits: InventoryCheckpointLimits) = lock.withLock {
+    override fun saveInventoryCheckpoint(checkpoint: InventoryCheckpoint, limits: InventoryCheckpointLimits) = guarded {
         JdbcInventoryCheckpoints(requireConnection(),allocator).save(checkpoint,limits)
     }
-    override fun inventoryCheckpoint(id: UUID) = lock.withLock { JdbcInventoryCheckpoints(requireConnection(),allocator).read(id) }
-    override fun inventoryCheckpoints(playerId: UUID?, limit: Int, offset: Int, after: Long?) = lock.withLock { JdbcInventoryCheckpoints(requireConnection(),allocator).list(playerId,limit,offset,after) }
-    override fun inventoryCheckpointPlayers(name: String) = lock.withLock { JdbcInventoryCheckpoints(requireConnection(),allocator).players(name) }
+    override fun inventoryCheckpoint(id: UUID) = guarded { JdbcInventoryCheckpoints(requireConnection(),allocator).read(id) }
+    override fun inventoryCheckpoints(playerId: UUID?, limit: Int, offset: Int, after: Long?) = guarded { JdbcInventoryCheckpoints(requireConnection(),allocator).list(playerId,limit,offset,after) }
+    override fun inventoryCheckpointPlayers(name: String) = guarded { JdbcInventoryCheckpoints(requireConnection(),allocator).players(name) }
 
-    override fun itemRollbackProtected(operationId: UUID) = lock.withLock { JdbcItemRollbackJournal(requireConnection()).protected(operationId) }
-    override fun itemRollback(operationId: UUID) = lock.withLock { JdbcItemRollbackJournal(requireConnection()).read(operationId) }
-    override fun unfinishedItemRollbacks(limit: Int) = lock.withLock { JdbcItemRollbackJournal(requireConnection()).unfinished(limit) }
-    override fun transitionItemRollback(operationId: UUID, expected: ItemRollbackPhase, next: ItemRollbackPhase) = lock.withLock {
+    override fun itemRollbackProtected(operationId: UUID) = guarded { JdbcItemRollbackJournal(requireConnection()).protected(operationId) }
+    override fun itemRollback(operationId: UUID) = guarded { JdbcItemRollbackJournal(requireConnection()).read(operationId) }
+    override fun unfinishedItemRollbacks(limit: Int) = guarded { JdbcItemRollbackJournal(requireConnection()).unfinished(limit) }
+    override fun transitionItemRollback(operationId: UUID, expected: ItemRollbackPhase, next: ItemRollbackPhase) = guarded {
         JdbcItemRollbackJournal(requireConnection()).transition(operationId,expected,next)
     }
 
-    override fun health(): StorageHealth = lock.withLock {
+    override fun health(): StorageHealth = guarded {
         val count=requireConnection().createStatement().use { statement ->
             statement.executeQuery("SELECT COUNT(*) FROM ex_item_rollback j WHERE j.phase NOT IN ('COMPLETED','CANCELLED') OR EXISTS (SELECT 1 FROM ex_item_rollback_protection p WHERE p.operation_uuid = j.operation_uuid)").use { result -> check(result.next());result.getLong(1) }
         }
         storageHealth.copy(unfinishedItemRollbacks=count)
     }
 
-    override fun close(): Unit = lock.withLock {
-        val conn = connection ?: return@withLock
+    override fun close(): Unit = guarded {
+        val conn = connection ?: return@guarded
         try {
             checkpoint(conn)
-            writeMeta(conn, META_CLEAN_SHUTDOWN, "true")
+            writeMeta(conn, META_CLEAN_SHUTDOWN, (storageFault == null).toString())
             checkpoint(conn)
         } finally {
             runCatching { conn.close() }

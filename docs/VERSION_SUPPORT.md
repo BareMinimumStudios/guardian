@@ -1,6 +1,7 @@
 # Minecraft version support
 
-**0.4.0 source builds** cover the targets below on Fabric and NeoForge.
+**Regular releases** target 1.21.1, 1.21.11, 26.1.2 and 26.2 on Fabric and NeoForge.
+Versions 1.21.4 through 1.21.10 are legacy ports. Select a specific version or **all** in the Modrinth workflow to build them.
 The 1.21.1 baseline is retained; newer ports remain experimental. Check the download
 page for uploaded files. Passing automated checks does not mean final release acceptance.
 
@@ -9,7 +10,7 @@ and NeoForge builds. The 1.21.1 baseline is retained alongside the newer ports.
 
 | Minecraft | Fabric | NeoForge | Java |
 | --- | --- | --- | --- |
-| 1.21.1 | 0.4.0; pack acceptance pending | 0.4.0; pack acceptance pending | 21 |
+| 1.21.1 | 0.4.3, pack acceptance pending | 0.4.3, pack acceptance pending | 21 |
 | 1.21.4 | Experimental; acceptance pending | Experimental; acceptance pending | 21 |
 | 1.21.5 | Experimental; acceptance pending | Experimental; acceptance pending | 21 |
 | 1.21.6 | Experimental; acceptance pending | Experimental (NeoForge beta); acceptance pending | 21 |

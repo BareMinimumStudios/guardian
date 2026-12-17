@@ -14,6 +14,11 @@ on:
         type: choice
         default: auto
         options: [auto, release, beta, alpha]
+      modrinth_versions:
+        description: Modrinth versions (GitHub and CurseForge remain on 1.21.1)
+        type: choice
+        default: active
+        options: [active, all]
       target:
         description: Destination (select one to retry a partial failure)
         required: true
@@ -128,6 +133,7 @@ jobs:
       dry_run: false
       release: ${{ inputs.release }}
       channel: ${{ inputs.channel }}
+      minecraft: ${{ inputs.modrinth_versions }}
       shared_base_artifact: ${{ inputs.target == 'all' }}
     secrets: inherit
 

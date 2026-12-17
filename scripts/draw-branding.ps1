@@ -1,6 +1,7 @@
 # Draw the Guardian branding from geometric paths and Windows typography.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+Get-Command cwebp -ErrorAction Stop | Out-Null
 $root = Split-Path -Parent $PSScriptRoot
 $paper = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#F5F5F5'))
 $ink = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#171717'))
@@ -37,7 +38,19 @@ function Export-Art([string]$file, [int]$width, [int]$height, [scriptblock]$draw
         $graphics.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
         $graphics.Clear($ink.Color)
         & $draw $graphics
-        $bitmap.Save((Join-Path $root $file), [Drawing.Imaging.ImageFormat]::Png)
+        $destination = Join-Path $root $file
+        if ($file.EndsWith('.webp')) {
+            $source = Join-Path ([IO.Path]::GetTempPath()) ("guardian-{0}.png" -f [guid]::NewGuid())
+            try {
+                $bitmap.Save($source, [Drawing.Imaging.ImageFormat]::Png)
+                & cwebp -quiet -lossless $source -o $destination
+                if ($LASTEXITCODE -ne 0) { throw "Unable to encode $file" }
+            } finally {
+                if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source }
+            }
+        } else {
+            $bitmap.Save($destination, [Drawing.Imaging.ImageFormat]::Png)
+        }
     } finally {
         $graphics.Dispose()
         $bitmap.Dispose()
@@ -49,7 +62,7 @@ try {
         param($g)
         Draw-Shield $g 28 26 200
     }
-    Export-Art 'docs/assets/guardian-header.png' 1500 500 {
+    Export-Art 'docs/assets/guardian-header.webp' 1500 500 {
         param($g)
         Draw-Shield $g 145 110 280
         $g.FillRectangle($line, 478, 130, 3, 240)

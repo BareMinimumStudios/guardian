@@ -1,9 +1,30 @@
 # Recover an interrupted item rollback
 
-Alpha.85 can finish a protected partial item rollback without restoring a whole-world backup.
+Guardian can finish a protected partial item rollback without restoring a whole-world backup.
 Online item rollback still runs online. This repair runs separately, with gameplay stopped,
 using the existing journal's complete original and expected inventories. It finishes the
 recorded rollback; it does not undo it, recover arbitrary lost items or provide item redo.
+
+## SQLite startup after a crash
+
+Guardian 0.4.3 checks metadata, recovery journals and inventory checkpoints after an
+unexpected stop. This leaves unrelated history pages and database-wide allocation
+consistency unchecked. Keep backups. If you suspect damage, schedule downtime and
+add `-Dguardian.sqliteCheck=full` to the JVM arguments for one startup. Remove it
+after verification. A large database can take a long time to scan. Neither mode
+repairs corruption or bypasses unresolved inventory protections.
+
+## When startup can finish a restore
+
+On a dedicated SQLite server, Guardian checks a single interrupted player checkpoint
+restore before gameplay. If every saved slot and supported equipment item matches
+the protected target, Guardian verifies the journal and records completion without
+rewriting the player file. This also applies to checkpoint undo.
+
+If the files differ, a check fails, or several operations are pending, Guardian
+keeps protection in place. Check the console for the player, operation ID and
+failed check. Follow the preview steps below before making any changes.
+Operator status does not override these checks.
 
 ## Preview, confirm, restart
 

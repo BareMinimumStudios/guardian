@@ -7,6 +7,25 @@ Guardian uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Runtim
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-17
+
+### Added
+
+- SQLite maintenance with read-only retention previews, configurable size warnings, background health checks and offline compaction.
+- Optional automatic history cleanup with separate retention periods and rollback safeguards. Automatic deletion is disabled by default.
+
+### Changed
+
+- After a crash, Guardian checks SQLite metadata, inventory checkpoints and recovery journals without scanning the entire event history. Unresolved inventory operations still block gameplay. Use `-Dguardian.sqliteCheck=full` to request a full scan during maintenance.
+- Startup logs identify the current database step and report progress during long SQLite checks.
+- Modrinth builds now default to Minecraft 1.21.1, 1.21.11, 26.1.2 and 26.2 on both loaders. Older ports remain available individually or through the full build option.
+- Dedicated SQLite servers can finish a single interrupted inventory checkpoint restore or undo at startup when every saved slot and supported equipment item matches the target. Guardian leaves player files untouched.
+
+### Fixed
+
+- Inventory reconciliation now identifies the affected player and failed check, including the slot number when available.
+- Repeated reconciliation requests no longer show a stale failure while verification is running.
+
 ## [0.4.2] - 2026-12-01
 
 ### Changed
@@ -1228,7 +1247,8 @@ This first Step 4 slice captures accepted clicks in supported block-container me
 
 The imported Step 3 Fix 1 prototype was version `0.3.0-alpha.2+1.21.1`. Its original release date is not recorded here. Earlier staged work is described in `docs/PORTING_PLAN.md`.
 
-[Unreleased]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.0...v0.4.1
 [0.4.0+1.21.1]: https://github.com/BareMinimumStudios/guardian/releases/tag/v0.4.0

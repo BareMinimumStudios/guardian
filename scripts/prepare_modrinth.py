@@ -17,6 +17,7 @@ from zipfile import ZipFile
 
 VERSIONS = ('1.21.1', '1.21.4', '1.21.5', '1.21.6', '1.21.7', '1.21.8',
             '1.21.9', '1.21.10', '1.21.11', '26.1.2', '26.2')
+ACTIVE_VERSIONS = ('1.21.1', '1.21.11', '26.1.2', '26.2')
 LOADERS = ('fabric', 'neoforge')
 DEPENDENCIES = {'fabric': ('fabric-api', 'fabric-language-kotlin', 'fzzy-config'),
                 'neoforge': ('kotlin-for-forge', 'fzzy-config')}
@@ -131,11 +132,19 @@ def prepare(repo, out, minecraft, release):
     return entries
 
 
-def load_bundle(bundle, release, minecraft='all', loader='all', *, selected_only=False):
-    require(minecraft == 'all' or minecraft in VERSIONS, 'Unsupported target')
+def selected_versions(minecraft):
+    if minecraft == 'active':
+        return ACTIVE_VERSIONS
+    if minecraft == 'all':
+        return VERSIONS
+    require(minecraft in VERSIONS, 'Unsupported target')
+    return (minecraft,)
+
+
+def load_bundle(bundle, release, minecraft='active', loader='all', *, selected_only=False):
     require(loader == 'all' or loader in LOADERS, 'Unsupported loader')
     entries = []
-    targets = VERSIONS if minecraft == 'all' else (minecraft,)
+    targets = selected_versions(minecraft)
     kind = release_type(release)
     for target in targets:
         root = bundle / target
@@ -212,7 +221,7 @@ def main():
     parser.add_argument('--bundle', type=Path, default=Path('build/modrinth'))
     parser.add_argument('--release', help='Defaults to the release in gradle.properties')
     parser.add_argument('--channel', choices=('auto', 'release', 'beta', 'alpha'), default='auto')
-    parser.add_argument('--minecraft', default='all')
+    parser.add_argument('--minecraft', default='active')
     parser.add_argument('--loader', default='all')
     parser.add_argument('--shared-base-artifact', action='store_true',
                         help='Skip the 1.21.1 build job when the current run already produced both jars')
@@ -226,12 +235,11 @@ def main():
     elif args.command == 'matrix':
         resolve_release(args.repo, args.release, args.channel)
         release_notes(args.repo, args.release)
-        require(args.minecraft == 'all' or args.minecraft in VERSIONS, 'Unsupported target')
-        targets = VERSIONS if args.minecraft == 'all' else (args.minecraft,)
+        targets = selected_versions(args.minecraft)
         for v in targets:
             require(profile(args.repo, v)['modVersion'] == args.release + '+' + v, 'Release/profile version mismatch')
         if args.shared_base_artifact:
-            require(args.minecraft == 'all', 'Shared base artifacts require the full release matrix')
+            require(args.minecraft in ('active', 'all'), 'Shared base artifacts require active or all targets')
             targets = tuple(v for v in targets if v != '1.21.1')
         result = {'include': [{'minecraft': v, 'java': 25 if v.startswith('26.') else 21} for v in targets]}
     elif args.command == 'prepare':

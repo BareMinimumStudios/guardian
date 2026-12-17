@@ -15,6 +15,27 @@ spec.loader.exec_module(publisher)
 
 
 class PublisherChecks(unittest.TestCase):
+    def test_release_matrix_profiles_and_retries(self):
+        def matrix(*args):
+            output = io.StringIO()
+            repo = Path(__file__).resolve().parents[2]
+            with patch('sys.argv', ['publisher', 'matrix', '--repo', str(repo), *args]), contextlib.redirect_stdout(output):
+                publisher.main()
+            return [row['minecraft'] for row in json.loads(output.getvalue())['include']]
+
+        active = ['1.21.1', '1.21.11', '26.1.2', '26.2']
+        self.assertEqual(active, matrix())
+        self.assertEqual(11, len(publisher.VERSIONS))
+        for group, expected in [('active', active), ('all', list(publisher.VERSIONS))]:
+            self.assertEqual(expected, matrix('--minecraft', group))
+            self.assertEqual(expected[1:], matrix('--minecraft', group, '--shared-base-artifact'))
+        for version in publisher.VERSIONS:
+            self.assertEqual([version], matrix('--minecraft', version))
+        with self.assertRaises(ValueError):
+            matrix('--minecraft', '1.21.1', '--shared-base-artifact')
+        with self.assertRaises(ValueError):
+            matrix('--minecraft', 'unknown')
+
     def entry(self):
         return {'minecraft': '1.21.1', 'loader': 'fabric', 'version': '0.4.0-alpha.99+1.21.1-fabric',
                 'sha512': 'abc', 'dependencies': list(publisher.DEPENDENCIES['fabric'])}

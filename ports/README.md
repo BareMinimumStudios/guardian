@@ -1,7 +1,7 @@
 # Guardian experimental ports
 
 These are testing builds for Fabric and NeoForge. The retained baseline targets Minecraft 1.21.1.
-The current release source is **0.4.0**. See the [support matrix](../docs/VERSION_SUPPORT.md)
+The current release source is **0.4.3**. See the [support matrix](../docs/VERSION_SUPPORT.md)
 for supported versions and the [0.4.0 validation report](../docs/VALIDATION.md) for test coverage.
 Newer builds still need connected-client, permission-provider, and modpack acceptance.
 
