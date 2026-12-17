@@ -54,7 +54,9 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+      # Avoid restoring cross-target Gradle metadata on the affected Fabric build.
+      - if: matrix.minecraft != '26.1.2'
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Build and test both loaders
@@ -63,11 +65,7 @@ jobs:
         shell: bash
         run: |
           chmod +x gradlew ports/gradlew
-          if [ "$MINECRAFT" = '1.21.1' ]; then
-            ./gradlew build --no-daemon --warning-mode all --max-workers=2 --no-parallel
-          else
-            ./ports/gradlew -p ports -PguardianTarget="$MINECRAFT" build --no-daemon --warning-mode all --max-workers=2 --no-parallel
-          fi
+          bash scripts/ci-build.sh "$MINECRAFT"
       - name: Verify configuration cache reuse
         if: matrix.minecraft == '1.21.1' && (github.event_name == 'pull_request' || github.ref_type == 'branch' && github.event_name == 'push')
         run: python scripts/verify_configuration_cache.py
