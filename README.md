@@ -122,7 +122,7 @@ Private logging is optional. Disclose it before enabling it and restrict the [pe
 
 ## Project links
 
-[Shared Modrinth and CurseForge description](docs/COPY-PASTE.md) · [Changelog](CHANGELOG.md) · [Development](DEVELOPMENT.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Shared Modrinth and CurseForge description](docs/modpage.md) · [Changelog](CHANGELOG.md) · [Development](DEVELOPMENT.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Sponsor
 
