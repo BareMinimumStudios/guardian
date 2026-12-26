@@ -10,6 +10,7 @@ import com.bareminimumstudios.guardian.storage.codec.ContainerChangesCodec
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.Container
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.vehicle.AbstractMinecartContainer
 import net.minecraft.world.level.Level
@@ -32,8 +33,16 @@ object HopperTransferCapture {
     private val submitted=AtomicLong();private val failures=AtomicLong();private val backpressure=AtomicLong()
     fun install(pipeline:()->BufferedLogPipeline?,enabled:()->Boolean) { this.pipeline=pipeline;this.enabled=enabled }
     fun status()="Hopper audit: submitted="+submitted.get()+" failures="+failures.get()+" backpressure="+backpressure.get()
-    class Pending internal constructor(internal val level:ServerLevel,internal val source:List<Container>,internal val destination:List<Container>,internal val anchors:Map<Container,ItemSlotOwner.EntityContainer>,internal val correlation:HopperTransferCorrelation,private val lease:ActionCaptureScope.Lease):AutoCloseable { override fun close()=lease.close() }
-    class CollectionPending internal constructor(internal val level:ServerLevel,internal val destination:Container,internal val anchor:ItemSlotOwner.EntityContainer?,internal val source:ItemEntity,internal val beforeItem:ItemStackSnapshot,internal val correlation:ContainerTransactionCorrelation,private val lease:ActionCaptureScope.Lease):AutoCloseable { override fun close()=lease.close() }
+    class Pending internal constructor(internal val complete: () -> ContainerTransactionSnapshot?,
+                                       private val lease: ActionCaptureScope.Lease) : AutoCloseable {
+        override fun close() = lease.close()
+    }
+    class CollectionPending internal constructor(
+        internal val level: ServerLevel, internal val destination: Container,
+        internal val anchors: MutableMap<Container, ItemSlotOwner.EntityContainer>,
+        internal val source: ItemEntity, internal val beforeItem: ItemStack,
+        internal val baseline: SlotBaseline, private val lease: ActionCaptureScope.Lease
+    ) : AutoCloseable { override fun close() = lease.close() }
     private fun ready(level:Level)=enabled() && level is ServerLevel && level.server.isSameThread
 
     private fun candidates(level:ServerLevel,x:Double,y:Double,z:Double):List<Container> {
@@ -58,37 +67,60 @@ object HopperTransferCapture {
         }.onFailure(::failed).getOrNull()
     }
     private fun actor(container:Container)=ActorIdentity.System(if(container is AbstractMinecartContainer)"minecraft:hopper_minecart" else "minecraft:hopper")
-    private fun snapshot(level:ServerLevel,containers:List<Container>,anchors:MutableMap<Container,ItemSlotOwner.EntityContainer>,remember:Boolean):InventorySnapshot {
-        val slots=linkedMapOf<ItemSlotAddress,ItemStackSnapshot>();var bytes=0L
-        for(container in containers) {
-            val value=checkNotNull(MinecartInventorySnapshotter.capture(container,level,anchors[container])) { "Hopper inventory is unavailable or sealed loot" }
-            if(remember)value.slots.keys.mapNotNull { it.owner as? ItemSlotOwner.EntityContainer }.firstOrNull()?.let { anchors[container]=it }
-            require(slots.keys.intersect(value.slots.keys).isEmpty()) { "Hopper inventories alias storage" }
-            slots.putAll(value.slots);bytes+=value.slots.values.sumOf { (it.itemData?.size ?: 0).toLong() }
-            require(slots.size<=ContainerChangesCodec.MAX_SLOTS && bytes<=16L*1024*1024) { "Hopper audit exceeds its budget" }
+    private fun snapshot(level: ServerLevel, containers: List<Container>,
+                         anchors: MutableMap<Container, ItemSlotOwner.EntityContainer>, remember: Boolean): Map<ItemSlotAddress, ItemStack> {
+        val slots = linkedMapOf<ItemSlotAddress, ItemStack>()
+        for (container in containers) {
+            val anchor = if (container is AbstractMinecartContainer) {
+                val live = checkNotNull(MinecartInventorySnapshotter.owner(container, level))
+                require(!MinecraftBlockContainerSnapshotter.hasPendingLoot(container))
+                if (remember) anchors[container] = live
+                val pinned = checkNotNull(anchors[container])
+                require(pinned.copy(position = live.position) == live)
+                pinned
+            } else {
+                require(MinecraftBlockContainerSnapshotter.observable(container, level))
+                null
+            }
+            val size = container.containerSize
+            require(size in 1..ContainerChangesCodec.MAX_SLOTS - slots.size)
+            for (i in 0 until size) {
+                val address = if (anchor == null) MinecraftBlockContainerSnapshotter.address(container, i, level)
+                    else ItemSlotAddress(anchor, i)
+                val stack = container.getItem(i)
+                require(slots.put(address, stack) == null) { "Hopper inventories alias storage" }
+            }
         }
-        return InventorySnapshot(slots)
+        return slots
     }
-    private fun begin(level:ServerLevel,source:List<Container>,destination:List<Container>,actor:ActorIdentity.System):Pending? {
-        if(source.isEmpty() || destination.isEmpty())return null
-        val lease=scope.enter(scopeKey) ?: return null;var retained=false
+
+    private fun begin(level: ServerLevel, source: List<Container>, destination: List<Container>,
+                      actor: ActorIdentity.System): Pending? {
+        if (source.isEmpty() || destination.isEmpty()) return null
+        val lease = scope.enter(scopeKey) ?: return null
+        var retained = false
         try {
-            val anchors=IdentityHashMap<Container,ItemSlotOwner.EntityContainer>()
-            val a=snapshot(level,source,anchors,true);val b=snapshot(level,destination,anchors,true)
-            require(a.slots.size+b.slots.size<=ContainerChangesCodec.MAX_SLOTS)
-            val before=InventorySnapshot(a.slots+b.slots)
-            val sources=a.slots.keys.map { it.owner }.toSet();val destinations=b.slots.keys.map { it.owner }.toSet()
-            return Pending(level,source,destination,anchors,HopperTransferCorrelation(before,sources,destinations,actor),lease).also { retained=true }
-        } finally { if(!retained)lease.close() }
+            val anchors = IdentityHashMap<Container, ItemSlotOwner.EntityContainer>()
+            val a = snapshot(level, source, anchors, true)
+            val b = snapshot(level, destination, anchors, true)
+            require(a.size + b.size <= ContainerChangesCodec.MAX_SLOTS)
+            val sources = a.keys.map { it.owner }.toSet()
+            val destinations = b.keys.map { it.owner }.toSet()
+            require(sources.intersect(destinations).isEmpty())
+            val baseline = SlotBaseline(a + b)
+            return Pending({
+                val after = snapshot(level, source + destination, anchors, false)
+                val snapshots = baseline.changes(after, level.registryAccess())
+                snapshots?.let { (before, current) ->
+                    HopperTransferCorrelation(before, sources, destinations, actor).finish(current)
+                }
+            }, lease).also { retained = true }
+        } finally { if (!retained) lease.close() }
     }
-    @JvmStatic fun finish(pending:Pending?) {
-        if(pending==null)return
-        runCatching {
-            val anchors=IdentityHashMap(pending.anchors)
-            val a=snapshot(pending.level,pending.source,anchors,false);val b=snapshot(pending.level,pending.destination,anchors,false)
-            val transaction=pending.correlation.finish(InventorySnapshot(a.slots+b.slots)) ?: return@runCatching
-            submit(transaction)
-        }.onFailure(::failed)
+
+    @JvmStatic fun finish(pending: Pending?) {
+        if (pending == null) return
+        runCatching { pending.complete()?.let(::submit) }.onFailure(::failed)
     }
     @JvmStatic fun beginCollection(container:Container,item:ItemEntity):CollectionPending? {
         val level=item.level() as? ServerLevel ?: return null
@@ -96,19 +128,23 @@ object HopperTransferCapture {
         val lease=scope.enter(scopeKey) ?: return null;var retained=false
         try {
             return runCatching {
-                val before=checkNotNull(MinecartInventorySnapshotter.capture(container,level))
-                val anchor=before.slots.keys.mapNotNull { it.owner as? ItemSlotOwner.EntityContainer }.firstOrNull()
-                CollectionPending(level,container,anchor,item,MinecraftItemSnapshotter.capture(item.item,level.registryAccess()),ContainerTransactionCorrelation(actor(container),0,ContainerAction.HOPPER_COLLECT,before),lease).also { retained=true }
+                val anchors = IdentityHashMap<Container, ItemSlotOwner.EntityContainer>()
+                val before = snapshot(level, listOf(container), anchors, true)
+                CollectionPending(level, container, anchors, item, item.item.copy(), SlotBaseline(before), lease)
+                    .also { retained = true }
             }.onFailure(::failed).getOrNull()
         } finally { if(!retained)lease.close() }
     }
     @JvmStatic fun finishCollection(pending:CollectionPending?) {
         if(pending==null)return
         runCatching {
-            val after=checkNotNull(MinecartInventorySnapshotter.capture(pending.destination,pending.level,pending.anchor))
-            val transaction=pending.correlation.finish(after,true) ?: return@runCatching
+            val live = snapshot(pending.level, listOf(pending.destination), pending.anchors, false)
+            val (before, after) = pending.baseline.changes(live, pending.level.registryAccess()) ?: return@runCatching
+            val contexts = live.keys.mapNotNull { it.owner.auditLocation() }.distinct()
+            val transaction = ContainerTransactionCorrelation(actor(pending.destination), 0,
+                ContainerAction.HOPPER_COLLECT, before, contexts = contexts).finish(after, true) ?: return@runCatching
             val remaining=if(pending.source.isRemoved)ItemStackSnapshot.EMPTY else MinecraftItemSnapshotter.capture(pending.source.item,pending.level.registryAccess())
-            val initial=pending.beforeItem
+            val initial=MinecraftItemSnapshotter.capture(pending.beforeItem,pending.level.registryAccess())
             require(!initial.isEmpty && (remaining.isEmpty || initial.itemId==remaining.itemId && initial.itemData==remaining.itemData))
             val removed=initial.count-remaining.count;require(removed>0)
             val net=mutableMapOf<Pair<ResourceId?,BinaryPayload?>,Long>()

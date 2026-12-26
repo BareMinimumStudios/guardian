@@ -13,6 +13,7 @@ import com.bareminimumstudios.guardian.mixin.CompoundContainerAccessor
 import com.bareminimumstudios.guardian.storage.codec.ContainerChangesCodec
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Container
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.CompoundContainer
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.AbstractContainerMenu
@@ -36,10 +37,8 @@ object PlayerContainerCapture {
 
     class Pending internal constructor(
         internal val playerId: UUID,
-        internal val menu: AbstractContainerMenu,
-        internal val includeContainers: Boolean,
         internal val includeCrafting: Boolean,
-        internal val correlation: ContainerTransactionCorrelation,
+        internal val complete: (ServerPlayer, Boolean) -> ContainerTransactionSnapshot?,
         private val lease: ActionCaptureScope.Lease
     ) : AutoCloseable {
         internal var crafted = false
@@ -87,8 +86,31 @@ object PlayerContainerCapture {
         var retained = false
         try {
             return runCatching {
-                val before = snapshot(menu, player, includeContainers, includeCrafting) ?: return@runCatching null
-                Pending(player.uuid, menu, includeContainers, includeCrafting, ContainerTransactionCorrelation(MinecraftActorAdapter.player(player), menu.containerId, action, before, contexts = if (includeCrafting) MinecraftCraftingSnapshotter.context(menu, player) else emptyList()), lease).also { retained = true; active[player.uuid] = it }
+                val complete: (ServerPlayer, Boolean) -> ContainerTransactionSnapshot? = when {
+                    includeCrafting -> {
+                        val before = MinecraftCraftingSnapshotter.capture(menu, player) ?: return@runCatching null
+                        val correlation = ContainerTransactionCorrelation(MinecraftActorAdapter.player(player),
+                            menu.containerId, action, before, contexts = MinecraftCraftingSnapshotter.context(menu, player))
+                        // The original menu remains authoritative even after doCloseContainer switches menus.
+                        fun(current: ServerPlayer, crafted: Boolean): ContainerTransactionSnapshot? {
+                            val after = MinecraftCraftingSnapshotter.capture(menu, current) ?: return null
+                            return correlation.finish(after, true, crafted)
+                        }
+                    }
+                    includeContainers -> {
+                        val before = SlotBaseline(menuStacks(menu, player) ?: return@runCatching null)
+                        fun(current: ServerPlayer, ignored: Boolean): ContainerTransactionSnapshot? {
+                            val after = menuStacks(menu, current) ?: return null
+                            return before.transaction(after, current, menu, action)
+                        }
+                    }
+                    else -> {
+                        val baseline = PlayerActionBaseline(player.inventory, menu, action)
+                        fun(current: ServerPlayer, ignored: Boolean) =
+                            baseline.finish(current.inventory, menu, MinecraftActorAdapter.player(current), current.registryAccess())
+                    }
+                }
+                Pending(player.uuid, includeCrafting, complete, lease).also { retained = true; active[player.uuid] = it }
             }.onFailure(::failed).getOrNull()
         } finally { if (!retained) lease.close() }
     }
@@ -96,9 +118,7 @@ object PlayerContainerCapture {
     @JvmStatic fun finish(pending: Pending?, player: Player) {
         if (pending == null || player !is ServerPlayer || pending.playerId != player.uuid) return
         runCatching {
-            // Read the original menu even after doCloseContainer switches back to inventoryMenu.
-            val after = snapshot(pending.menu, player, pending.includeContainers, pending.includeCrafting) ?: return@runCatching
-            val transaction = pending.correlation.finish(after, true, pending.crafted) ?: return@runCatching
+            val transaction = pending.complete(player, pending.crafted) ?: return@runCatching
             ContainerChangesCodec.encode(transaction.changes)
             when (pipeline()?.submit(ContainerAuditEntry(transaction)) ?: SubmissionResult.NOT_RUNNING) {
                 SubmissionResult.ACCEPTED -> submitted.incrementAndGet()
@@ -113,7 +133,7 @@ object PlayerContainerCapture {
 
     class DirectPending internal constructor(
         internal val block:BlockEntity,internal val playerId:UUID,internal val menu:AbstractContainerMenu,
-        internal val before:InventorySnapshot,internal val correlation:ContainerTransactionCorrelation,
+        internal val before: SlotBaseline,
         private val lease:ActionCaptureScope.Lease
     ):AutoCloseable { override fun close()=lease.close() }
 
@@ -125,8 +145,8 @@ object PlayerContainerCapture {
         var retained=false
         try {
             return runCatching {
-                val before=directSnapshot(block,player,player.containerMenu)
-                DirectPending(block,player.uuid,player.containerMenu,before,ContainerTransactionCorrelation(MinecraftActorAdapter.player(player),player.containerMenu.containerId,ContainerAction.BLOCK_USE,before),lease).also { retained=true }
+                val before = SlotBaseline(directStacks(block, player, player.containerMenu))
+                DirectPending(block, player.uuid, player.containerMenu, before, lease).also { retained = true }
             }.onFailure(::failed).getOrNull()
         } finally { if(!retained)lease.close() }
     }
@@ -137,10 +157,10 @@ object PlayerContainerCapture {
             val block=pending.block;val world=player.level();val pos=block.blockPos
             if(block.level!==world || !world.hasChunk(pos.x shr 4,pos.z shr 4) || world.getBlockEntity(pos)!==block)return
             runCatching {
-                val after=directSnapshot(block,player,pending.menu)
-                // Ignore inventory-only changes (e.g. consuming a dye) and rejected/no-op interactions.
-                if(pending.before.slots.none { (address,item)->address.owner is ItemSlotOwner.BlockContainer && after.slots[address]!=item })return@runCatching
-                val transaction=pending.correlation.finish(after,true) ?: return@runCatching
+                val after = directStacks(block, player, pending.menu)
+                val transaction = pending.before.transaction(after, player, pending.menu, ContainerAction.BLOCK_USE)
+                    ?: return@runCatching
+                if (transaction.changes.none { it.address.owner is ItemSlotOwner.BlockContainer }) return@runCatching
                 ContainerChangesCodec.encode(transaction.changes)
                 when(pipeline()?.submit(ContainerAuditEntry(transaction)) ?: SubmissionResult.NOT_RUNNING) {
                     SubmissionResult.ACCEPTED->submitted.incrementAndGet()
@@ -150,13 +170,13 @@ object PlayerContainerCapture {
             }.onFailure(::failed)
         } finally { pending.close() }
     }
-    private fun directSnapshot(block:BlockEntity,player:ServerPlayer,menu:AbstractContainerMenu):InventorySnapshot {
-        val slots=LinkedHashMap(MinecraftInventorySnapshotter.capturePlayer(menu,player.inventory,player.uuid,player.registryAccess()).slots)
+    private fun directStacks(block: BlockEntity, player: ServerPlayer, menu: AbstractContainerMenu): Map<ItemSlotAddress, ItemStack> {
+        val slots = SlotBaseline.playerStacks(menu, player)
         val pos=block.blockPos
         val owner=ItemSlotOwner.BlockContainer(ResourceId.parse(player.level().dimension().identifier().toString()),BlockPosition(pos.x,pos.y,pos.z))
-        DirectBlockItems.items(block).forEachIndexed { index,item->slots[ItemSlotAddress(owner,index)]=MinecraftItemSnapshotter.capture(item,player.registryAccess()) }
+        DirectBlockItems.items(block).forEachIndexed { index,item->slots[ItemSlotAddress(owner,index)]=item }
         require(slots.size<=ContainerChangesCodec.MAX_SLOTS)
-        return InventorySnapshot(slots)
+        return slots
     }
 
     private fun failed(error: Throwable) {
@@ -164,24 +184,19 @@ object PlayerContainerCapture {
         if (count == 1L || count and (count - 1L) == 0L) logger.error("Unable to capture item transaction; failures={}", count, error)
     }
 
-    private fun snapshot(menu: AbstractContainerMenu, player: ServerPlayer, includeContainers: Boolean, includeCrafting: Boolean): InventorySnapshot? {
-        if (includeContainers && menu.slots.size >= ContainerChangesCodec.MAX_SLOTS) return null
-        if (includeCrafting) return MinecraftCraftingSnapshotter.capture(menu, player)
-        val slots = LinkedHashMap(MinecraftInventorySnapshotter.capturePlayer(menu, player.inventory, player.uuid, player.registryAccess()).slots)
-        if (includeContainers) {
-            var hasBlockContainer = false
-            for (slot in menu.slots) {
-                if(MinecraftBlockContainerSnapshotter.hasPendingLoot(slot.container))return null
-                val address = address(slot.container, slot.containerSlot, player) ?: return null
-                if (address.owner is ItemSlotOwner.BlockContainer || address.owner is ItemSlotOwner.EntityContainer) hasBlockContainer = true
-                if (address.owner is ItemSlotOwner.PlayerInventory) continue
-                require(address !in slots) { "Menu aliases a logical inventory slot" }
-                slots[address] = MinecraftItemSnapshotter.capture(slot.item, player.registryAccess())
-            }
-            if (!hasBlockContainer) return null
+    private fun menuStacks(menu: AbstractContainerMenu, player: ServerPlayer): Map<ItemSlotAddress, ItemStack>? {
+        if (menu.slots.size >= ContainerChangesCodec.MAX_SLOTS) return null
+        val slots = SlotBaseline.playerStacks(menu, player)
+        var hasContainer = false
+        for (slot in menu.slots) {
+            if (MinecraftBlockContainerSnapshotter.hasPendingLoot(slot.container)) return null
+            val key = address(slot.container, slot.containerSlot, player) ?: return null
+            if (key.owner is ItemSlotOwner.PlayerInventory) continue
+            if (key.owner is ItemSlotOwner.BlockContainer || key.owner is ItemSlotOwner.EntityContainer) hasContainer = true
+            require(slots.put(key, slot.item) == null) { "Menu aliases a logical inventory slot" }
         }
-        require(slots.size <= ContainerChangesCodec.MAX_SLOTS) { "Inventory capture exceeds the slot budget" }
-        return InventorySnapshot(slots)
+        require(slots.size <= ContainerChangesCodec.MAX_SLOTS)
+        return slots.takeIf { hasContainer }
     }
 
     private fun address(container: Container, index: Int, player: ServerPlayer): ItemSlotAddress? = when {

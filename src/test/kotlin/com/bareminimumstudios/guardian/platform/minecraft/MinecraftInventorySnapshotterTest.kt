@@ -32,6 +32,14 @@ class MinecraftInventorySnapshotterTest {
     private fun address(index: Int) = ItemSlotAddress(ItemSlotOwner.PlayerInventory(playerId), index)
     private fun capture() = MinecraftInventorySnapshotter.capturePlayer(menu, inventory, playerId, registries)
 
+    private fun deltaChecks() = AuditDeltaChecks(inventory, menu, registries) { index, stack ->
+        inventory.setItem(index, stack)
+    }
+
+    @Test fun blockedAndPartialPickups() = deltaChecks().blockedPickupsSkipEncodingAndPartialMergesOnlyEncodeTheChangedSlot()
+    @Test fun pickupComponentsAndCursor() = deltaChecks().pickupTracksComponentsCursorAndMultipleSlots()
+    @Test fun blockedHopper() = deltaChecks().blockedHopperSkipsEncodingAndRejectsTopologyChanges()
+
     @Test fun capturesLogicalInventoryArmorOffhandAndCursorWithoutRetainingStacks() {
         val stack = ItemStack(Items.DIAMOND, 8)
         inventory.setItem(0, stack)

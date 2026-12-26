@@ -4,9 +4,6 @@ import com.bareminimumstudios.guardian.domain.*
 import net.minecraft.core.HolderLookup
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.AbstractContainerMenu
-import net.minecraft.world.inventory.CraftingContainer
-import net.minecraft.world.inventory.InventoryMenu
-import net.minecraft.world.inventory.ResultContainer
 import net.minecraft.world.inventory.Slot
 import java.util.UUID
 
@@ -17,10 +14,12 @@ object MinecraftInventorySnapshotter {
 
     fun capturePlayer(menu: AbstractContainerMenu, inventory: Inventory, playerId: UUID, registries: HolderLookup.Provider): InventorySnapshot {
         val slots = LinkedHashMap<ItemSlotAddress, ItemStackSnapshot>()
+        val batch = MinecraftItemSnapshotter.CaptureBatch(registries)
+        val owner = ItemSlotOwner.PlayerInventory(playerId)
         for (index in 0 until inventory.containerSize) {
-            slots[ItemSlotAddress(ItemSlotOwner.PlayerInventory(playerId), index)] = MinecraftItemSnapshotter.capture(inventory.getItem(index), registries)
+            slots[ItemSlotAddress(owner, index)] = batch.capture(inventory.getItem(index))
         }
-        slots[ItemSlotAddress(ItemSlotOwner.Cursor(playerId), 0)] = MinecraftItemSnapshotter.capture(menu.carried, registries)
+        slots[ItemSlotAddress(ItemSlotOwner.Cursor(playerId), 0)] = batch.capture(menu.carried)
         return InventorySnapshot(slots)
     }
 }

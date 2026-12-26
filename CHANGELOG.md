@@ -18,6 +18,7 @@ Guardian uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Runtim
 
 ### Changed
 
+- Ground pickups, hopper transfers, standalone inventory actions, container clicks and direct block interactions now encode only changed slots. Repeated failed pickups no longer compress the player’s entire inventory. Crafting retains complete snapshots and reuses identical default item data within a read.
 - Updated both Gradle wrappers to 9.9.4. Manual releases default to preparation only and support individual Minecraft versions and storefront loaders.
 - Refreshed the Guardian icon, banner, README and shared listing with 30-pixel navigation buttons.
 

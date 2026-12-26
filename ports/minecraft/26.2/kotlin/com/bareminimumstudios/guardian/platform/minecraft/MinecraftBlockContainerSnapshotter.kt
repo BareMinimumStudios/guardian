@@ -40,7 +40,7 @@ object MinecraftBlockContainerSnapshotter {
     }
 
     /** Reading a sealed loot container would generate loot; skip it without changing gameplay. */
-    private fun observable(container: Container, level: ServerLevel): Boolean {
+    internal fun observable(container: Container, level: ServerLevel): Boolean {
         if (container is CompoundContainer) {
             val parts = container as CompoundContainerAccessor
             return observable(parts.`guardian$first`(), level) && observable(parts.`guardian$second`(), level)
@@ -70,7 +70,7 @@ object MinecraftBlockContainerSnapshotter {
         return InventorySnapshot(slots)
     }
 
-    private fun address(container: Container, index: Int, level: ServerLevel): ItemSlotAddress {
+    internal fun address(container: Container, index: Int, level: ServerLevel): ItemSlotAddress {
         if (container is CompoundContainer) {
             val parts = container as CompoundContainerAccessor
             val first = parts.`guardian$first`()
