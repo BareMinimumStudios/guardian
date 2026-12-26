@@ -1,24 +1,28 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-header.webp" alt="Guardian — server audit log, rollback and inventory recovery" width="100%">
+  <img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-banner.webp" alt="Guardian — server audit log, rollback and inventory recovery" width="1080">
 </p>
 
 <p align="center">
-  <a href="https://modrinth.com/mod/guardians"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/modrinth.webp" width="126" alt="Modrinth" height="30"></a>
-  <a href="https://www.curseforge.com/minecraft/mc-mods/guardianex"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/curseforge.webp" width="145" alt="CurseForge" height="30"></a>
-  <a href="https://github.com/BareMinimumStudios/guardian/blob/main/docs/COMMANDS.md"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guide.webp" width="97" alt="Guide" height="30"></a>
-  <a href="https://github.com/BareMinimumStudios/guardian"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/source.webp" width="108" alt="Source" height="30"></a>
-  <a href="https://discord.com/invite/pcRw79hwey"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/community.webp" width="144" alt="Community" height="30"></a>
+  <a href="https://modrinth.com/mod/guardians"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-modrinth.webp" alt="Modrinth" width="126" height="30"></a>
+  <a href="https://www.curseforge.com/minecraft/mc-mods/guardianex"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-curseforge.webp" alt="CurseForge" width="145" height="30"></a>
+  <a href="https://github.com/BareMinimumStudios/guardian"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guardian-source.webp" alt="Source" width="108" height="30"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/BareMinimumStudios/guardian/issues">Issues</a> ·
   <a href="https://github.com/BareMinimumStudios/guardian/forks">Forks</a> ·
-  <a href="https://github.com/BareMinimumStudios/guardian/stargazers">Stars</a>
+  <a href="https://github.com/BareMinimumStudios/guardian/stargazers">Stars</a> ·
+  <a href="https://discord.gg/pcRw79hwey">Discord</a> ·
+  <a href="https://github.com/BareMinimumStudios/guardian/blob/main/docs/COMMANDS.md">Command guide</a>
 </p>
 
-**Someone took the diamonds. Half the roof is gone. The last world backup was six hours ago.**
+## Guardian
 
-You could wind the whole server back and lose everyone’s evening of building. With Guardian, you can check the chest, see which blocks changed and preview a repair that leaves the rest of the town alone. Your players can keep playing with their usual clients. Only the server needs Guardian.
+**Server-side for Fabric and NeoForge.** Find out who emptied a chest, rebuild a griefed roof or recover a player’s inventory without rolling back everyone else’s progress. Players can join with their usual clients.
+
+**What’s new in 0.5.0**
+
+If an inventory restore stalls while Guardian still holds the affected items, staff can [finish the repair online](https://github.com/BareMinimumStudios/guardian/blob/main/docs/ITEM_RECOVERY.md). You can also [send block and item history to MySQL or MariaDB](https://github.com/BareMinimumStudios/guardian/blob/main/docs/EXTERNAL_DATABASES.md) for staff to browse. SQLite keeps the original history and recovery records.
 
 ### Follow the trail
 
@@ -32,11 +36,9 @@ Stand under the damage and run `/guardian lookup r:10`. You don’t need a playe
 
 - **Trace world changes** including fire, explosions, fluid movement, growth, decay, pistons and falling blocks. Review sign edits, lectern use, item frames, taming, breeding and deaths.
 - **Review player activity** with session history and optional chat, command and vanilla whisper logging. Authorized staff can follow commands and whispers live. Disclose private logging to players before enabling it.
-- **Share evidence** with filtered exports or let staff browse block and item history through an optional [MySQL or MariaDB reporting database](https://github.com/BareMinimumStudios/guardian/blob/main/docs/EXTERNAL_DATABASES.md).
+- **Share evidence** with filtered file exports for staff review.
 
 ### Recover what was lost
-
-**Interrupted restore?** If Guardian still holds the affected inventories, the original administrator can [finish the repair online](https://github.com/BareMinimumStudios/guardian/blob/main/docs/ITEM_RECOVERY.md). Guardian checks saved and live slots before making changes.
 
 **Damaged build?** Preview a block rollback before applying it. Redo supported changes if you need to reverse the repair.
 

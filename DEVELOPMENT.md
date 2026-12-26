@@ -45,4 +45,4 @@ Keep worlds, logs, databases, credentials, private agent guidance and generated 
 
 ## Artwork
 
-On Windows, install the local WebP encoder with `npm install --prefix build/branding sharp` and run `./scripts/draw-branding.ps1` from the root with PowerShell 7. The script draws the shield at each output size. The [listing icon](docs/assets/guardian-logo.webp), [large logo](docs/assets/guardian-logo-1024.webp) and [banner](docs/assets/guardian-header.webp) use transparent WebP. Only the packaged Minecraft icon uses PNG.
+On Windows, install the local WebP encoder with `npm install --prefix build/branding sharp` and run `./scripts/draw-branding.ps1` from the root with PowerShell 7. The script draws the shield at each output size. The [listing icon](docs/assets/guardian-logo.webp), [large logo](docs/assets/guardian-logo-1024.webp) and [banner](docs/assets/guardian-banner.webp) use transparent WebP. Only the packaged Minecraft icon uses PNG.

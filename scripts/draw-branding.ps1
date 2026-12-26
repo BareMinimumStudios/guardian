@@ -82,5 +82,5 @@ $pen = [Drawing.Pen]::new([Drawing.Color]::Black,22)
 $pen.LineJoin = 'Round'
 $g.DrawPath($pen,$path)
 $g.FillPath($white,$path)
-Save-Asset $banner 'docs/assets/guardian-header.webp'
+Save-Asset $banner 'docs/assets/guardian-banner.webp'
 foreach ($item in $icon,$large,$banner,$g,$pen,$m,$path,$font) { $item.Dispose() }
