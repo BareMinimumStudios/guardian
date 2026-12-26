@@ -226,15 +226,19 @@ internal class OnlineItemRollbackService(
         else if(session.purpose==ItemRecoveryPurpose.CREATIVE_DELETION) history.prepareCreativeRecovery(session.id,System.currentTimeMillis(),rows,success,failure)
         else history.prepareItemRollback(session.id,System.currentTimeMillis(),rows,success,failure)
     }
-    /** Reconciliation observes actual saved images. It never retries partial slot writes. */
-    fun reconcile(source: CommandSourceStack): Boolean {
+    /** Reconcile only observes. The explicit repair command also supplies the retained operation ID. */
+    fun reconcile(source: CommandSourceStack, repairId: String? = null): Boolean {
         val session = active ?: return fail(source,"No retained online operation is available in this process. Use recovery saved <UUID> after a restart.")
         if (!sameRequester(session.source,source) || !permitted(source)) return fail(source,"This operation belongs to another requester or permission was removed.")
         val host = session.host ?: return fail(source,"No item apply has started.")
         if (host.state != ItemOperationState.RECOVERY_REQUIRED || !host.isJournalDrained) return fail(source,"Operation must finish draining before reconciliation.")
         if (operations.recoveryPending(host)) return fail(source, "Reconciliation is already running for ${session.id}.")
         return try {
-            operations.reconcileOwned(host)
+            if (repairId != null && repairId != session.id.toString()) return fail(source,"Repair requires the exact retained operation UUID.")
+            operations.reconcileOwned(host, if (repairId == null) null else ({
+                active === session && !session.cancelled && !stopped && permitted(source, session.purpose)
+            }))
+            if (repairId != null) source.sendSystemMessage(Component.literal("Guardian: verifying protected inventories before finishing operation $repairId."))
             session.cancelled = false
             session.reportedRecovery = false
             true
@@ -273,7 +277,7 @@ internal class OnlineItemRollbackService(
                 session.reportedRecovery=true
                 val target = session.checkpoint?.checkpoint?.let { " for ${it.playerName} (${it.playerId})" }.orEmpty()
                 val detail = operations.recoveryFailure(host) ?: host.reason ?: "Persistent outcome could not be verified"
-                if (permitted(session.source)) fail(session.source,"Operation ${session.id}$target needs recovery. $detail; inventories remain protected. Use /guardian ${operationCommand(session.purpose)} reconcile, or recovery saved ${session.id}. Partial writes are never replayed automatically.")
+                if (permitted(session.source)) fail(session.source,"Operation ${session.id}$target needs recovery. $detail; inventories remain protected. Use /guardian ${operationCommand(session.purpose)} reconcile, or recovery saved ${session.id}. To finish a partial write after checking it, use /guardian ${operationCommand(session.purpose)} repair ${session.id}.")
             }
             else -> Unit
         }

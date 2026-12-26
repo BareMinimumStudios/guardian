@@ -15,7 +15,8 @@ internal object MinecraftEquipmentSavedReadback {
 
     fun read(server: MinecraftServer,storage: MinecraftPlayerEquipmentStorage,owner: ItemSlotOwner.PlayerInventory,
              baseline: InventorySnapshot,save: Boolean,reader: MinecraftSavedPlayerReader,
-             current: ()->Boolean,validateRepair: (MinecraftSavedPlayerReader.EquipmentSavedDocuments)->Unit): CompletableFuture<InventorySnapshot> {
+             current: ()->Boolean,validateRepair: (MinecraftSavedPlayerReader.EquipmentSavedDocuments)->Unit,
+             original: InventorySnapshot? = null): CompletableFuture<InventorySnapshot> {
         check(server.isSameThread && storage.isCurrent() && current())
         val result=CompletableFuture<InventorySnapshot>()
         try {
@@ -28,7 +29,12 @@ internal object MinecraftEquipmentSavedReadback {
                     if(!result.isDone)try {
                         check(failure==null && documents!=null && documents.isPresent) { "Complete saved equipment files are unavailable" }
                         check(current() && storage.isCurrent()) { "Live equipment changed during its saved-file read" }
-                        val saved=verify(documents.get(),owner,baseline,server.registryAccess())
+                        val saved = try {
+                            verify(documents.get(),owner,baseline,server.registryAccess())
+                        } catch (failure: IllegalArgumentException) {
+                            if (save || original == null) throw failure
+                            verify(documents.get(),owner,original,server.registryAccess())
+                        }
                         validateRepair(documents.get())
                         check(current() && storage.isCurrent()) { "Equipment changed during save verification" }
                         result.complete(saved)

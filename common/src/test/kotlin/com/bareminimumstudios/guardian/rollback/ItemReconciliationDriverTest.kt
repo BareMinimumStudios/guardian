@@ -14,6 +14,59 @@ class ItemReconciliationDriverTest {
     private val b=ItemSlotAddress(ItemSlotOwner.BlockContainer(ResourceId.parse("minecraft:overworld"),BlockPosition(1,64,0)),0)
     private val item=ItemStackSnapshot(ResourceId.parse("minecraft:coal"),2,BinaryPayload.of(byteArrayOf(1)))
     private val spare=ItemStackSnapshot(ResourceId.parse("minecraft:diamond_pickaxe"),1,BinaryPayload.of(byteArrayOf(17)))
+    @Test fun scopedRepairRevokesPermitEvenAfterAnInterruptedWrite() {
+        Fixture(ItemRollbackPhase.RECOVERY_REQUIRED).use { fixture ->
+            val registry = ItemOwnerCoordination()
+            val lease = checkNotNull(registry.acquire(fixture.record.operationId, setOf(a.owner,b.owner)))
+            lease.retainUntilJournalReconciled(fixture.worker)
+            lease.close()
+            val images = ItemRollbackImages(fixture.record, fixture.images.original)
+            val plan = LiveRepairPlan(images, images.original)
+            lease.owners.forEach { owner ->
+                plan.observe(owner, InventorySnapshot(images.original.slots.filterKeys { it.owner == owner }))
+            }
+            var called = false
+            assertFails { plan.finish(lease, { images.original }) { slot, _, _ ->
+                called = registry.allowsMutation(slot.owner,lease)
+                error("interrupted")
+            } }
+            assertTrue(called)
+            assertTrue(lease.isRetained(lease.owners))
+            assertFalse(registry.allowsMutation(a.owner,lease))
+            assertFalse(registry.allowsMutation(a.owner))
+            registry.invalidate(a.owner)
+            assertFails { lease.withRepairPermit { } }
+        }
+    }
+
+    @Test fun explicitRepairRequiresBothImagesAndOnlyWritesMissingSlots() {
+        Fixture(ItemRollbackPhase.RECOVERY_REQUIRED).use { fixture ->
+            val images = ItemRollbackImages(fixture.record, fixture.images.original)
+            val live = images.original.slots.toMutableMap()
+            live[a] = images.expected.slots.getValue(a)
+            val plan = LiveRepairPlan(images, InventorySnapshot(live))
+            val written = mutableListOf<ItemSlotAddress>()
+            fun finish() = plan.finish({ InventorySnapshot(live) }) { slot, before, after ->
+                assertEquals(before, live[slot])
+                written.add(slot)
+                live[slot] = after
+            }
+            plan.observe(a.owner, InventorySnapshot(images.original.slots.filterKeys { it.owner == a.owner }))
+            assertFails { finish() }
+            assertFails { plan.observe(b.owner, InventorySnapshot(mapOf(b to spare))) }
+            plan.observe(b.owner, InventorySnapshot(images.expected.slots.filterKeys { it.owner == b.owner }))
+            live[b] = spare
+            assertFails { finish() }
+            assertFails { LiveRepairPlan(images, InventorySnapshot(live)) }
+            assertTrue(written.isEmpty())
+            live[b] = item
+            finish()
+            assertEquals(listOf(b), written)
+            assertEquals(images.expected.slots, live)
+            assertFails { finish() }
+        }
+    }
+
     private inner class Fixture(phase: ItemRollbackPhase=ItemRollbackPhase.COMPLETED,withImages: Boolean=true) : AutoCloseable {
         val main=Thread.currentThread()
         val db=SqliteStorageBackend(Files.createTempDirectory("guardian-reconcile-driver").resolve("audit.sqlite"))

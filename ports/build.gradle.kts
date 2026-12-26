@@ -1,8 +1,8 @@
 plugins {
     kotlin("jvm") version "2.4.20" apply false
-    id("net.fabricmc.fabric-loom") version "1.17.21" apply false
-    id("net.fabricmc.fabric-loom-remap") version "1.17.21" apply false
-    id("net.neoforged.moddev") version "2.0.148" apply false
+    id("net.fabricmc.fabric-loom") version "1.20.2" apply false
+    id("net.fabricmc.fabric-loom-remap") version "1.20.2" apply false
+    id("net.neoforged.moddev") version "2.0.150" apply false
     id("dev.mixinmcp.decompile") version "1.5.0" apply false
 }
 val requestedTarget=providers.gradleProperty("guardianTarget").orElse("26.2").get()

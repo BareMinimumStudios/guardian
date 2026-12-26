@@ -211,6 +211,8 @@ blocks. Stay in the same place/dimension and use the same filters.
 `/guardian restore u:Alex t:10m r:5` applies that redo.
 
 You can narrow block rollback/restore with multiple users and block IDs.
+Lookup shows events that can be ineligible for rollback, including previously rolled-back blocks. Preview shows up to three skipped record IDs, coordinates and reasons. Check your exact block ID and remember that radius includes height. Use the same center for preview and apply.
+
 Environmental, movement, sign and lectern records are excluded from recovery.
 Block rollback does not restore entities or items.
 
@@ -378,6 +380,7 @@ Filters for lists are optional; `/guardian inventory list` shows everyone's newe
 /guardian inventory restore apply <checkpoint UUID>
 /guardian inventory restore confirm <token>
 /guardian inventory restore reconcile
+/guardian inventory restore repair <operation UUID>
 /guardian inventory restore cancel
 ```
 

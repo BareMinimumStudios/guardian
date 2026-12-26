@@ -62,7 +62,7 @@ Retention removes older unused checkpoints within the configured limits. It keep
 | --- | --- | --- |
 | List and view checkpoints | `guardian.inventory` | 3 |
 | Take a manual checkpoint | `guardian.inventory.snapshot` plus `guardian.inventory` | 3 |
-| Restore, undo or reconcile | `guardian.inventory.restore` plus `guardian.inventory` | 4 |
+| Restore, undo, reconcile or repair | `guardian.inventory.restore` plus `guardian.inventory` | 4 |
 
 Checkpoints include normal inventory, hotbar, armor, offhand, other vanilla persistent equipment slots for that Minecraft version, and the ender chest. Supported equipment adapters are **Trinkets, Curios, Accessories, Cosmetic Armor Reworked, Tool Belt, Backpacked and Traveler's Backpack**, where available for your loader/version. Equipped item data includes names, enchantments, damage and stored contents. Other mod-owned storage, cursor items and crafting-grid items are outside this coverage.
 
@@ -70,7 +70,7 @@ Restoring requires matching equipment mods, versions and slot layouts. Missing a
 
 The complete image is limited to 256 slots and 1 MiB of stored item component data. Lists support `u:`, `t:`, `l:1–50` and `p:1–2000`; inventory states have no radius filter.
 
-During interrupted saves, inventories stay protected. `/guardian inventory restore reconcile` checks an operation retained in the running process. After a crash, follow [item recovery](ITEM_RECOVERY.md) for stopped-gameplay preview and targeted repair; do not delete the journal or overwrite the database. Keep regular server backups too.
+During interrupted saves, inventories stay protected. `/guardian inventory restore reconcile` checks an operation retained in the running process. If the check finds an unfinished write, see [online repair](ITEM_RECOVERY.md#while-the-server-is-still-online) before running `/guardian inventory restore repair <operation UUID>`. After a crash, follow [item recovery](ITEM_RECOVERY.md) for stopped-gameplay preview and targeted repair; do not delete the journal or overwrite the database. Keep regular server backups too.
 
 ## If automatic backups are missing
 

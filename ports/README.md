@@ -1,7 +1,7 @@
 # Guardian experimental ports
 
 These are testing builds for Fabric and NeoForge. The retained baseline targets Minecraft 1.21.1.
-The current release source is **0.4.3**. See the [support matrix](../docs/VERSION_SUPPORT.md)
+The current release source is **0.5.0**. See the [support matrix](../docs/VERSION_SUPPORT.md)
 for supported versions and the [0.4.0 validation report](../docs/VALIDATION.md) for test coverage.
 Newer builds still need connected-client, permission-provider, and modpack acceptance.
 
@@ -28,7 +28,7 @@ Run from this directory with Java 21 available for 1.21.x, or Java 25 for 26.x:
 .\gradlew build -PguardianTarget=1.21.10 --no-daemon --warning-mode all
 ```
 
-The wrapper uses Gradle 9.9.1. The default target is 26.2. Explicit dependency versions
+The wrapper uses Gradle 9.9.4. The default target is 26.2. Explicit dependency versions
 are in `targets/<version>.properties`; install the chosen loader's dependencies on the
 server. Guardian is not required on clients. Minecraft 1.21.x uses official Mojang
 mappings; 26.x uses the unobfuscated game pipeline.

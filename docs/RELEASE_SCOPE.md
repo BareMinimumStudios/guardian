@@ -1,6 +1,6 @@
 # Release scope and acceptance
 
-The current release target is **0.4.3**. The original acceptance notes below cover earlier builds.
+The current release target is **0.5.0**. The original acceptance notes below cover earlier builds.
 
 Before enabling automatic deletion, use [the maintenance guide](MAINTENANCE.md) on a separate test world. Check that the default configuration retains expired history. Preview with short retention, then enable cleanup on the test copy only and confirm that recent rows, protected operations and checkpoints survive. Check tick times and the logging queue during cleanup on representative hardware.
 Original baseline assessment: 2026-10-29 against `0.4.0-alpha.96+1.21.1`.
@@ -63,7 +63,7 @@ omits misleading zero-quantity hopper routes. Existing recovery checks remain in
 ## Current release
 
 - Server-only Minecraft 1.21.1 on Fabric and NeoForge, Java 21, official Mojang mappings,
-  Gradle 9.9.1. Standard jars bundle SQLite only. The Fabric WorldEdit adapter is optional
+  Gradle 9.9.4. Standard jars bundle SQLite only. The Fabric WorldEdit adapter is optional
   and separately GPL licensed; the core remains BML licensed.
 - Existing block/item history and opt-in activity, entity/frame, fluid, environmental,
   growth/decay, movement and sign-text history, with filtered lookup, inspection and export.

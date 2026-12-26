@@ -1,6 +1,6 @@
 # Developing Guardian
 
-Guardian targets server-only Minecraft 1.21.1 on Fabric and NeoForge. Use Java 21, Gradle 9.9.1 and official Mojang mappings. Kotlin is preferred; Java is used for mixins and low-level hooks. Fabric uses Loom 1.17.21; NeoForge uses ModDevGradle 2.0.148.
+Guardian targets server-only Minecraft 1.21.1 on Fabric and NeoForge. Use Java 21, Gradle 9.9.4 and official Mojang mappings. Kotlin is preferred; Java is used for mixins and low-level hooks. Fabric uses Loom 1.17.21; NeoForge uses ModDevGradle 2.0.148. The separate ports build uses Loom 1.20.2 and ModDevGradle 2.0.150.
 
 ## Newer Minecraft targets
 
@@ -42,3 +42,7 @@ Online item transfer rollback and recorded creative-deletion recovery use separa
 ## Repository hygiene
 
 Keep worlds, logs, databases, credentials, private agent guidance and generated archives outside Git. Preserve licenses, wrapper files, registered mixins and meaningful tests. Historical milestone documents are archived privately; current contracts and machine-readable release evidence remain in this repository.
+
+## Artwork
+
+On Windows, install the local WebP encoder with `npm install --prefix build/branding sharp` and run `./scripts/draw-branding.ps1` from the root with PowerShell 7. The script draws the shield at each output size. The [listing icon](docs/assets/guardian-logo.webp), [large logo](docs/assets/guardian-logo-1024.webp) and [banner](docs/assets/guardian-header.webp) use transparent WebP. Only the packaged Minecraft icon uses PNG.

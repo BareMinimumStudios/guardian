@@ -220,13 +220,14 @@ object GuardianCommands {
                 .suggests { context,builder -> SharedSuggestionProvider.suggest(runtimeProvider()?.onlineItems()?.confirmationSuggestions(context.source) ?: emptyList(),builder) }
                 .executes { context -> if(runtimeProvider()?.onlineItems()?.confirmItemRestore(context.source,StringArgumentType.getString(context,"token"))==true)1 else 0 }))
             .then(Commands.literal("reconcile").executes { context -> if(runtimeProvider()?.onlineItems()?.reconcile(context.source)==true)1 else 0 })
+            .then(Commands.literal("repair").then(Commands.argument("operation",StringArgumentType.word()).executes { context -> if(runtimeProvider()?.onlineItems()?.reconcile(context.source,StringArgumentType.getString(context,"operation"))==true)1 else 0 }))
             .then(Commands.literal("cancel").executes { context ->
                 val cancelled=runtimeProvider()?.onlineItems()?.cancel(context.source)==true || runtimeProvider()?.itemRollbackPreview()?.cancel()==true
                 context.source.sendSystemMessage(Component.literal(if(cancelled)"Guardian: item redo cancellation requested; started writes remain protected." else "Guardian: no item redo is active."));if(cancelled)1 else 0
             }))
 
         root.then(Commands.literal("recover-items").requires { permissions.has(it,ROLLBACK_PERMISSION,3) && permissions.has(it,"guardian.recover.items",3) }
-            .executes { context -> context.source.sendSystemMessage(Component.literal("Use /guardian recover-items preview u:Player t:10m, apply u:Player t:10m, confirm <token>, reconcile, or cancel. Recovers recorded creative deletions into their unchanged empty slots."));0 }
+            .executes { context -> context.source.sendSystemMessage(Component.literal("Use /guardian recover-items preview u:Player t:10m, apply u:Player t:10m, confirm <token>, reconcile, repair <operation UUID>, or cancel. Recovers recorded creative deletions into their unchanged empty slots."));0 }
             .then(Commands.literal("preview").then(Commands.argument("filters",StringArgumentType.greedyString())
                 .suggests { context,builder -> suggestCreativeRecovery(context.source,builder,permissions) }
                 .executes { context -> executeCreativeRecovery(context.source,StringArgumentType.getString(context,"filters"),runtimeProvider(),configProvider(),false) }))
@@ -237,6 +238,7 @@ object GuardianCommands {
                 .suggests { context,builder -> SharedSuggestionProvider.suggest(runtimeProvider()?.onlineItems()?.confirmationSuggestions(context.source) ?: emptyList(),builder) }
                 .executes { context -> if(runtimeProvider()?.onlineItems()?.confirmCreativeRecovery(context.source,StringArgumentType.getString(context,"token"))==true)1 else 0 }))
             .then(Commands.literal("reconcile").executes { context -> if(runtimeProvider()?.onlineItems()?.reconcile(context.source)==true)1 else 0 })
+            .then(Commands.literal("repair").then(Commands.argument("operation",StringArgumentType.word()).executes { context -> if(runtimeProvider()?.onlineItems()?.reconcile(context.source,StringArgumentType.getString(context,"operation"))==true)1 else 0 }))
             .then(Commands.literal("cancel").executes { context ->
                 val cancelled=runtimeProvider()?.onlineItems()?.cancel(context.source)==true || runtimeProvider()?.itemRollbackPreview()?.cancel()==true
                 context.source.sendSystemMessage(Component.literal(if(cancelled)"Guardian: item recovery cancellation requested; started writes remain protected." else "Guardian: no item recovery is active."));if(cancelled)1 else 0
@@ -252,6 +254,7 @@ object GuardianCommands {
                 .suggests { context,builder -> SharedSuggestionProvider.suggest(runtimeProvider()?.onlineItems()?.confirmationSuggestions(context.source) ?: emptyList(),builder) }
                 .executes { context -> if(runtimeProvider()?.onlineItems()?.confirm(context.source,StringArgumentType.getString(context,"token"))==true)1 else 0 }))
             .then(Commands.literal("reconcile").executes { context -> if(runtimeProvider()?.onlineItems()?.reconcile(context.source)==true)1 else 0 })
+            .then(Commands.literal("repair").then(Commands.argument("operation",StringArgumentType.word()).executes { context -> if(runtimeProvider()?.onlineItems()?.reconcile(context.source,StringArgumentType.getString(context,"operation"))==true)1 else 0 }))
             .then(Commands.literal("cancel").executes { context ->
                 val runtime=runtimeProvider()
                 if(runtime?.onlineItems()?.cancel(context.source)==true) {

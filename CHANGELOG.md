@@ -7,6 +7,20 @@ Guardian uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Runtim
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
+### Added
+
+- Optional MySQL and MariaDB reporting for block and item history, with automatic reconnection and rolling purge reconciliation.
+- Explicit online repair for interrupted inventory restores, item rollbacks, redo and creative recovery while Guardian retains ownership.
+- Experimental Fabric and NeoForge targets for Minecraft 26.3 and 26.4.
+- Block previews show up to three skipped changes with record IDs, coordinates and reasons.
+
+### Changed
+
+- Updated both Gradle wrappers to 9.9.4. Manual releases default to preparation only and support individual Minecraft versions and storefront loaders.
+- Refreshed the Guardian icon, banner, README and shared listing with 30-pixel navigation buttons.
+
 ## [0.4.3] - 2026-12-17
 
 ### Added
@@ -1247,7 +1261,8 @@ This first Step 4 slice captures accepted clicks in supported block-container me
 
 The imported Step 3 Fix 1 prototype was version `0.3.0-alpha.2+1.21.1`. Its original release date is not recorded here. Earlier staged work is described in `docs/PORTING_PLAN.md`.
 
-[Unreleased]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/BareMinimumStudios/guardian/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/BareMinimumStudios/guardian/compare/v0.4.0...v0.4.1

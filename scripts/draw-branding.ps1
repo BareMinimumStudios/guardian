@@ -1,84 +1,86 @@
-# Draw the Guardian branding from geometric paths and Windows typography.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-Get-Command cwebp -ErrorAction Stop | Out-Null
-$root = Split-Path -Parent $PSScriptRoot
-$paper = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#F5F5F5'))
-$ink = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#171717'))
-$gray = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#B8B8B8'))
-$line = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#404040'))
+$root = Split-Path $PSScriptRoot
+$black = [Drawing.Brushes]::Black
+$white = [Drawing.Brushes]::White
+function Draw-Guardian([int]$size) {
+    $bitmap = [Drawing.Bitmap]::new($size,$size)
+    $g = [Drawing.Graphics]::FromImage($bitmap)
+    # A 64-unit coordinate system with the reference thumbnail's 94 by 86 footprint.
+    $g.PixelOffsetMode = 'Half'
+    $g.TranslateTransform(0, [float]($size*0.07))
+    $g.ScaleTransform(($size/64),($size*0.86/56))
+    $g.SmoothingMode='AntiAlias'
+    $p=[Drawing.Drawing2D.GraphicsPath]::new()
+    $p.AddBezier(32,0,23,5,14,8,2,10)
+    $p.AddBezier(2,10,2,32,12,48,32,56)
+    $p.AddBezier(32,56,52,48,62,32,62,10)
+    $p.AddBezier(62,10,50,8,41,5,32,0)
+    $p.CloseFigure()
+    $g.FillPath($black,$p)
+    $st=$g.Save()
+    $g.TranslateTransform(3.73333,4)
+    $g.ScaleTransform(0.883333,0.857143)
+    $g.FillPath($white,$p)
+    $g.Restore($st)
+    $p.Dispose()
 
-function Draw-Shield([Drawing.Graphics]$graphics, [float]$x, [float]$y, [float]$size) {
-    $state = $graphics.Save()
-    try {
-        $graphics.TranslateTransform($x, $y)
-        $graphics.ScaleTransform($size / 100, $size / 100)
-        [Drawing.PointF[]]$outline = @(
-            [Drawing.PointF]::new(50, 4), [Drawing.PointF]::new(91, 22),
-            [Drawing.PointF]::new(91, 63), [Drawing.PointF]::new(81, 78),
-            [Drawing.PointF]::new(50, 97), [Drawing.PointF]::new(19, 78),
-            [Drawing.PointF]::new(9, 63), [Drawing.PointF]::new(9, 22)
-        )
-        $graphics.FillPolygon($paper, $outline)
-        # Three lines of audit history and a square marking the selected row.
-        $graphics.FillRectangle($ink, 31, 32, 38, 8)
-        $graphics.FillRectangle($ink, 31, 47, 28, 8)
-        $graphics.FillRectangle($ink, 31, 62, 20, 8)
-        $graphics.FillRectangle($ink, 63, 47, 8, 8)
-    } finally {
-        $graphics.Restore($state)
+    # The counterclockwise arc meets the arrowhead at its base.
+    $ring = [Drawing.Pen]::new($black,3.8)
+    $ring.StartCap = 'Round'
+    $g.DrawArc($ring,19,13,26,26,133,-293)
+    $ring.Dispose()
+    $g.FillPolygon($black,[Drawing.PointF[]]@(
+        [Drawing.PointF]::new(13.5,20.5),
+        [Drawing.PointF]::new(26.5,20.5),
+        [Drawing.PointF]::new(20,27)))
+    $hands = [Drawing.Pen]::new($black,3.3)
+    $hands.StartCap = $hands.EndCap = 'Round'
+    $hands.LineJoin = 'Round'
+    $g.DrawLines($hands,[Drawing.PointF[]]@(
+        [Drawing.PointF]::new(32,19.5),
+        [Drawing.PointF]::new(32,26),
+        [Drawing.PointF]::new(38,30)))
+    $hands.Dispose()
+    $g.Dispose()
+    return $bitmap
+}
+function Save-Asset($image,$file) {
+    $path = Join-Path $root $file
+    if ($file.EndsWith('.webp')) {
+        # Install the encoder with npm install --prefix build/branding sharp.
+        $env:NODE_PATH = Join-Path $root 'build/branding/node_modules'
+        $stream = [IO.MemoryStream]::new()
+        $image.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+        [Convert]::ToBase64String($stream.ToArray()) | node -e 'require("sharp")(Buffer.from(require("fs").readFileSync(0,"utf8"),"base64")).webp({lossless:true}).toFile(process.argv[1]).catch(e=>{console.error(e);process.exitCode=1})' $path
+        $stream.Dispose()
+        if ($LASTEXITCODE) { throw "WebP encoding failed for $path" }
+    } else {
+        $image.Save($path,[Drawing.Imaging.ImageFormat]::Png)
     }
 }
-
-function Export-Art([string]$file, [int]$width, [int]$height, [scriptblock]$draw) {
-    $bitmap = [Drawing.Bitmap]::new($width, $height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
-    $graphics = [Drawing.Graphics]::FromImage($bitmap)
-    try {
-        $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-        $graphics.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-        $graphics.Clear($ink.Color)
-        & $draw $graphics
-        $destination = Join-Path $root $file
-        if ($file.EndsWith('.webp')) {
-            $source = Join-Path ([IO.Path]::GetTempPath()) ("guardian-{0}.png" -f [guid]::NewGuid())
-            try {
-                $bitmap.Save($source, [Drawing.Imaging.ImageFormat]::Png)
-                & cwebp -quiet -lossless $source -o $destination
-                if ($LASTEXITCODE -ne 0) { throw "Unable to encode $file" }
-            } finally {
-                if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source }
-            }
-        } else {
-            $bitmap.Save($destination, [Drawing.Imaging.ImageFormat]::Png)
-        }
-    } finally {
-        $graphics.Dispose()
-        $bitmap.Dispose()
-    }
-}
-
-try {
-    Export-Art 'src/main/resources/assets/guardian/icon.png' 256 256 {
-        param($g)
-        Draw-Shield $g 28 26 200
-    }
-    Export-Art 'docs/assets/guardian-header.webp' 1500 500 {
-        param($g)
-        Draw-Shield $g 145 110 280
-        $g.FillRectangle($line, 478, 130, 3, 240)
-        $title = [Drawing.Font]::new('Segoe UI', 139, [Drawing.FontStyle]::Bold, [Drawing.GraphicsUnit]::Pixel)
-        $subtitle = [Drawing.Font]::new('Segoe UI', 31, [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
-        try {
-            $g.DrawString('GUARDIAN', $title, $paper, 530, 108, [Drawing.StringFormat]::GenericTypographic)
-            $g.DrawString('SERVER AUDIT LOG  /  ROLLBACK  /  INVENTORY RECOVERY', $subtitle, $gray, 537, 300, [Drawing.StringFormat]::GenericTypographic)
-        } finally {
-            $title.Dispose()
-            $subtitle.Dispose()
-        }
-    }
-} finally {
-    $paper.Dispose()
-    $ink.Dispose()
-    $gray.Dispose()
-    $line.Dispose()
-}
+$icon = Draw-Guardian 256
+Save-Asset $icon 'docs/assets/guardian-logo.webp'
+Save-Asset $icon 'src/main/resources/assets/guardian/icon.png'
+$large = Draw-Guardian 1024
+Save-Asset $large 'docs/assets/guardian-logo-1024.webp'
+$banner = [Drawing.Bitmap]::new(1280,400)
+$g = [Drawing.Graphics]::FromImage($banner)
+$g.DrawImageUnscaled($icon,60,72)
+$g.SmoothingMode = 'AntiAlias'
+$path = [Drawing.Drawing2D.GraphicsPath]::new()
+$font = [Drawing.FontFamily]::new('Arial Black')
+$path.FillMode = 'Winding'
+$path.AddString('GUARDIAN',$font,0,150,[Drawing.PointF]::Empty,[Drawing.StringFormat]::GenericTypographic)
+$bounds = $path.GetBounds()
+$m = [Drawing.Drawing2D.Matrix]::new()
+$m.Translate(372,142)
+$m.Scale((844/$bounds.Width),(116/$bounds.Height))
+$m.Translate(-$bounds.X,-$bounds.Y)
+$path.Transform($m)
+$pen = [Drawing.Pen]::new([Drawing.Color]::Black,22)
+$pen.LineJoin = 'Round'
+$g.DrawPath($pen,$path)
+$g.FillPath($white,$path)
+Save-Asset $banner 'docs/assets/guardian-header.webp'
+foreach ($item in $icon,$large,$banner,$g,$pen,$m,$path,$font) { $item.Dispose() }

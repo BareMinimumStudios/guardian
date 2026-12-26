@@ -95,8 +95,10 @@ class ItemOwnerCoordination(private val clock: () -> Long = System::nanoTime) {
     inner class Lease internal constructor(
         val operationId: UUID,
         val owners: Set<ItemSlotOwner>,
-        internal val started: Long
+        started: Long
     ) : AutoCloseable {
+        internal var started = started
+            private set
         internal var currentState = ItemOwnerLeaseState.ACTIVE
         internal var legacyDrainWorker: ItemRollbackJournalWorker? = null
         internal var retainedUntil: CompletableFuture<Void>? = null
@@ -113,6 +115,20 @@ class ItemOwnerCoordination(private val clock: () -> Long = System::nanoTime) {
             return !stopped && currentState == ItemOwnerLeaseState.ACTIVE &&
                 operations[operationId] === this && owners == expectedOwners &&
                 owners.all { reserved[key(it)] === this }
+        }
+
+        /** One synchronous repair section. Never release the reservation or revive an invalidated owner. */
+        internal fun withRepairPermit(action: () -> Unit) {
+            check(isRetained(owners) && legacyDrainWorker == null)
+            check(currentState == ItemOwnerLeaseState.RELEASED || currentState == ItemOwnerLeaseState.EXPIRED)
+            currentState = ItemOwnerLeaseState.ACTIVE
+            started = clock()
+            try {
+                action()
+                check(isCurrent(owners))
+            } finally {
+                close()
+            }
         }
 
         /** Read-only authority for owners still held by this exact registry; never a write permit. */

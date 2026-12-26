@@ -8,6 +8,7 @@ import com.bareminimumstudios.guardian.platform.minecraft.CheckpointStartupRecov
 import com.bareminimumstudios.guardian.storage.jdbc.SqliteStorageBackend
 import com.bareminimumstudios.guardian.domain.PlayerActivityKind
 import com.bareminimumstudios.guardian.logging.PipelineState
+import com.bareminimumstudios.guardian.storage.jdbc.HistoryReporting
 import com.bareminimumstudios.guardian.storage.jdbc.DatabaseMaintenance
 import com.bareminimumstudios.guardian.storage.jdbc.MaintenancePolicy
 import com.bareminimumstudios.guardian.storage.jdbc.RetentionRule
@@ -62,7 +63,11 @@ class GuardianRuntime(
     private var rollback: BlockRollbackService? = null
     private var export: HistoryExportService? = null
     private var maintenance: DatabaseMaintenance? = null
-    fun database(action: String) = maintenance?.request(action) ?: "Database maintenance requires a running SQLite backend."
+    private var reporting: HistoryReporting? = null
+    fun database(action: String): String {
+        val reply = maintenance?.request(action) ?: return "Database maintenance requires a running SQLite backend."
+        return if (action == "health") reply + " | " + (reporting?.status() ?: "Reporting off") else reply
+    }
 
     private fun createMaintenance(db: SqliteStorageBackend): DatabaseMaintenance {
         val settings = config.maintenance
@@ -148,6 +153,7 @@ class GuardianRuntime(
         history = selectedHistory
         export = HistoryExportService(selectedHistory,permissions,storageRoot)
         rollback = BlockRollbackService(server, selectedHistory, config, permissions)
+        reporting = (selectedStorage as? SqliteStorageBackend)?.let { HistoryReporting.start(it) }
         maintenance = (selectedStorage as? SqliteStorageBackend)?.let(::createMaintenance)
         purge = AuditPurgeService(selectedHistory,permissions) {
             maintenance?.writing()==true ||
@@ -210,6 +216,8 @@ class GuardianRuntime(
         ActivitySpy.clear()
         export?.stop()
         export=null
+        reporting?.close()
+        reporting = null
         val maintenanceDrain = maintenance?.stop()
         maintenance = null
         purge?.stop()

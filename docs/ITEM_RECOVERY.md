@@ -1,9 +1,19 @@
-# Recover an interrupted item rollback
+# Recover an interrupted item operation
 
-Guardian can finish a protected partial item rollback without restoring a whole-world backup.
-Online item rollback still runs online. This repair runs separately, with gameplay stopped,
-using the existing journal's complete original and expected inventories. It finishes the
-recorded rollback; it does not undo it, recover arbitrary lost items or provide item redo.
+## While the server is still online
+
+Keep the affected players online with their menus closed and containers loaded. The administrator who started the operation should run the matching check first. If it reports success, stop there.
+
+| Operation | Check saved and live inventories | Finish an interrupted write |
+| --- | --- | --- |
+| Inventory restore or undo | `/guardian inventory restore reconcile` | `/guardian inventory restore repair <operation UUID>` |
+| Item rollback | `/guardian rollback-items reconcile` | `/guardian rollback-items repair <operation UUID>` |
+| Item redo | `/guardian restore-items reconcile` | `/guardian restore-items repair <operation UUID>` |
+| Creative deletion recovery | `/guardian recover-items reconcile` | `/guardian recover-items repair <operation UUID>` |
+
+**Repair writes items.** Copy the operation UUID from the interruption message, not a checkpoint ID or confirmation token. The UUID authorizes finishing that specific operation in its original direction. The requester still needs the original permissions. Guardian requires the same running process, exclusive retained ownership, an unacknowledged recovery journal and matching complete images. Each live and saved slot must match its original or intended value. Equipment files must also pass the complete equipment check.
+
+Guardian writes only unfinished slots, saves the affected inventories, reads them back and verifies the durable receipt before releasing protection. Unrelated changes, invalidated owners, failed saves and ambiguous results keep protection in place. Never delete a journal to unlock an inventory. If online checks cannot establish ownership or the server restarted, follow the offline procedure below.
 
 ## SQLite startup after a crash
 

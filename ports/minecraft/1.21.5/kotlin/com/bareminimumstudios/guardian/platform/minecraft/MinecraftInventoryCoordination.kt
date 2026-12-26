@@ -236,16 +236,26 @@ object MinecraftInventoryCoordination {
     }
 
     /** Retained revoked owners may be read without restoring any mutation permit. */
-    internal fun bindReadOnlyInventories(server: MinecraftServer, lease: ItemOwnerCoordination.Lease): MinecraftBoundInventories {
+    internal fun bindReadOnlyInventories(server: MinecraftServer, lease: ItemOwnerCoordination.Lease) =
+        bindRetained(server, lease, null)
+
+    internal fun bindRetained(server: MinecraftServer, lease: ItemOwnerCoordination.Lease,
+                              repair: ItemRollbackImages?): MinecraftBoundInventories {
         check(server.isSameThread)
         val current = checkNotNull(binding)
-        fun held() = binding === current && !current.stopping && lease.isRetained(lease.owners) && !lease.isCurrent(lease.owners)
+        if (repair != null) {
+            val pinned = checkNotNull(current.detachedImages[lease])
+            check(ownsDetached(lease) && pinned.original.slots == repair.original.slots &&
+                pinned.expected.slots == repair.expected.slots && repair.record.operationId == lease.operationId)
+        }
+        fun held() = binding === current && !current.stopping && lease.isRetained(lease.owners) &&
+            (if (repair == null) !lease.isCurrent(lease.owners) else ownsDetached(lease))
         check(current.server === server && held()) { "Retained ownership from this server is required" }
         current.sessions.values.filter { !it.isCurrent() }.forEach { it.close() }
         check(!current.sessions.containsKey(lease) && current.sessions.size < 32)
         return MinecraftBoundInventories(server, lease, { held() }, { current.playerReader() },
             { current.owners.invalidate(it) }, { if(current.sessions[lease] === it) current.sessions.remove(lease) },
-            current.actualIo, readOnly = true).also { current.sessions[lease] = it }
+            current.actualIo, readOnly = repair == null, repairImages = repair).also { current.sessions[lease] = it }
     }
 
     private fun currentLease(current: Binding,lease: ItemOwnerCoordination.Lease): Boolean =

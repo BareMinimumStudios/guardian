@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "checked": "2026-11-20",
+  "checked": "2026-12-26",
   "scope": "Guardian Minecraft targets above the retained 1.21.1 baseline, on Fabric and NeoForge.",
   "availableBaseline": {
     "minecraft": "1.21.1",
@@ -432,6 +432,50 @@
       "checkpointValidation": "docs/validation/inventory-checkpoints-alpha101.json",
       "checkpointNative": "selected-scenarios-passed",
       "sharedSuiteReused": false
+    },
+    {
+      "minecraft": "26.3",
+      "loader": "fabric",
+      "status": "experimental-acceptance-pending",
+      "java": 25,
+      "mojangManifest": "https://piston-meta.mojang.com/v1/packages/8a56e718e635b6285e362744be29149f3402cc6c/26.3.json",
+      "mappingMode": "unobfuscated",
+      "buildProfile": "26.3",
+      "automatedTests": 144,
+      "nativeRollbackRecovery": "pending"
+    },
+    {
+      "minecraft": "26.3",
+      "loader": "neoforge",
+      "status": "experimental-acceptance-pending",
+      "java": 25,
+      "mojangManifest": "https://piston-meta.mojang.com/v1/packages/8a56e718e635b6285e362744be29149f3402cc6c/26.3.json",
+      "mappingMode": "unobfuscated",
+      "buildProfile": "26.3",
+      "automatedTests": 144,
+      "nativeRollbackRecovery": "pending"
+    },
+    {
+      "minecraft": "26.4",
+      "loader": "fabric",
+      "status": "experimental-acceptance-pending",
+      "java": 25,
+      "mojangManifest": "https://piston-meta.mojang.com/v1/packages/939140a66838424aa7b3e2e2457bdfba2577f29c/26.4.json",
+      "mappingMode": "unobfuscated",
+      "buildProfile": "26.4",
+      "automatedTests": 144,
+      "nativeRollbackRecovery": "pending"
+    },
+    {
+      "minecraft": "26.4",
+      "loader": "neoforge",
+      "status": "experimental-acceptance-pending",
+      "java": 25,
+      "mojangManifest": "https://piston-meta.mojang.com/v1/packages/939140a66838424aa7b3e2e2457bdfba2577f29c/26.4.json",
+      "mappingMode": "unobfuscated",
+      "buildProfile": "26.4",
+      "automatedTests": 145,
+      "nativeRollbackRecovery": "pending"
     }
   ],
   "notes": [

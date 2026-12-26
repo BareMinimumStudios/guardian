@@ -1,28 +1,18 @@
-# Upload Guardian to Modrinth
+# Prepare or publish Guardian
 
-Use **Actions → Modrinth upload → Run workflow** after pushing the release source.
-Leave the release field blank to use the version in `gradle.properties`. The default **active** selection prepares eight jars across **1.21.1, 1.21.11, 26.1.2 and 26.2**.
-Choose **all** for Minecraft and loader to prepare all 22 builds. For a retry, select one Minecraft version and loader.
-The PowerShell wrapper uses the same default and accepts `-Minecraft all` or an exact version. Leave **dry_run** checked for the first run.
-A stable version such as `0.4.1` publishes as **release**. Numbered `alpha`, `beta`
-and `rc` versions remain prereleases; `rc` uses the platform's beta category.
-The exact version must match every selected target profile and its dated changelog section.
-Stable GitHub tags use the shared version, such as `v0.4.1`; each jar retains its Minecraft suffix.
+Choose **Actions → Prepare or publish → Run workflow**. Keep **prepare** selected to test and download the files without publishing. **Build and verify** also runs on branch pushes and pull requests. Pushing a tag alone does not publish.
 
-In **Publish**, the **minecraft** selection applies to every destination. **active** builds both loaders for every active version. **all** also includes legacy ports. GitHub receives one release with all selected jars and the Fabric 1.21.1 WorldEdit adapter. CurseForge and Modrinth receive one file per Minecraft version and loader. Selecting all destinations reuses the same verified jars. Tag pushes publish the active set to GitHub only.
+| Choice | What happens |
+| --- | --- |
+| Destination | Prepare only, GitHub, Modrinth, CurseForge or all three |
+| Minecraft | **active** builds 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 and 26.4. Choose one version for a focused run. **all** includes legacy ports for 26 jars. |
+| Loader | Both, Fabric or NeoForge for storefronts. GitHub receives both. |
+| Channel | Defaults to **release**. Select the matching channel or **auto** for a numbered prerelease. |
+| Release | Leave blank to use the checked-out version. Enter an exact version to guard against picking the wrong branch. |
 
-## Choose a destination, version and channel
+One build supplies every selected destination. The GitHub download includes the separate WorldEdit adapter only when Minecraft 1.21.1 is selected. A single-version GitHub release uses a Minecraft suffix on the tag. Group releases share the Guardian version tag.
 
-For GitHub, CurseForge, or all three destinations, use **Actions → Publish → Run workflow**.
-Choose **target** as GitHub, Modrinth, CurseForge, or **all**. The selected branch or tag
-provides the source. Leave **release** blank to use its version, or enter the exact
-Guardian version, such as `0.4.3`. Choose **channel** as **auto**, **release**, **beta**,
-or **alpha**. The workflow checks that both choices match the source version before
-building. A stable version like `0.4.3` uses **release**. To publish an older version,
-select its branch or tag.
-
-The standalone **Modrinth upload** workflow has the same version and channel controls,
-with **all** available for both Minecraft versions and loaders.
+**Modrinth upload** remains available for checking remote duplicates and retrying a single legacy version. Leave **dry_run** checked to verify without uploading.
 
 ## Organization setup
 

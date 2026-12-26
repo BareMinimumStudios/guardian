@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.entity.*
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.storage.LevelResource
+import com.bareminimumstudios.guardian.rollback.ItemRollbackImages
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 
@@ -33,7 +34,8 @@ class MinecraftBoundInventories internal constructor(
     private val onPlayerStateRejected: (ItemSlotOwner.PlayerInventory) -> Unit,
     private val onClose: (MinecraftBoundInventories) -> Unit,
     private val actualIo: ActualIoDrain,
-    private val readOnly: Boolean = false
+    private val readOnly: Boolean = false,
+    private val repairImages: ItemRollbackImages? = null
 ) : AutoCloseable {
     private data class Pin(val owner: ItemSlotOwner, val container: Container, val level: ServerLevel,
                            val chunk: LevelChunk?, val state: BlockState?, val size: Int)
@@ -181,7 +183,7 @@ class MinecraftBoundInventories internal constructor(
                                 }
                                 is ItemSlotOwner.PlayerInventory -> MinecraftSavedPlayerDecoder.decode(tag.get(),owner,wanted,server.registryAccess())
                             }
-                            check(saved.slots == expected) { "Actual saved inventory differs from the live image" }
+                            if (save || repairImages == null) check(saved.slots == expected) { "Actual saved inventory differs from the live image" }
                             check(read().slots == baseline.slots) { "Live contents changed while checking saved data" }
                             if(save) MinecraftInventoryCoordination.validateRecoverySave(lease,owner,tag.get())
                             pending.remove(result)
@@ -207,7 +209,8 @@ class MinecraftBoundInventories internal constructor(
         if(save)MinecraftInventoryCoordination.prepareEquipmentHandback(lease,baseline)
         val result=MinecraftEquipmentSavedReadback.read(server,storage,owner,baseline,save,players(),
             { !closed && read().slots==baseline.slots },
-            { documents -> MinecraftInventoryCoordination.validateEquipmentRecoverySave(lease,owner,documents) })
+            { documents -> MinecraftInventoryCoordination.validateEquipmentRecoverySave(lease,owner,documents) },
+            if (save) null else repairImages?.original)
         pending.add(result)
         result.whenComplete { _,_ -> server.execute { pending.remove(result) } }
         return result

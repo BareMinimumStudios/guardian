@@ -3,35 +3,40 @@
 </p>
 
 <p align="center">
-  <a href="https://modrinth.com/mod/guardians"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/modrinth.webp" alt="Modrinth" height="28"></a>
-  <a href="https://www.curseforge.com/minecraft/mc-mods/guardianex"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/curseforge.webp" alt="CurseForge" height="28"></a>
-  <a href="https://github.com/BareMinimumStudios/guardian"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/source.webp" alt="Source" height="28"></a>
+  <a href="https://modrinth.com/mod/guardians"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/modrinth.webp" width="126" alt="Modrinth" height="30"></a>
+  <a href="https://www.curseforge.com/minecraft/mc-mods/guardianex"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/curseforge.webp" width="145" alt="CurseForge" height="30"></a>
+  <a href="https://github.com/BareMinimumStudios/guardian/blob/main/docs/COMMANDS.md"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/guide.webp" width="97" alt="Guide" height="30"></a>
+  <a href="https://github.com/BareMinimumStudios/guardian"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/source.webp" width="108" alt="Source" height="30"></a>
+  <a href="https://discord.com/invite/pcRw79hwey"><img src="https://raw.githubusercontent.com/BareMinimumStudios/guardian/main/docs/assets/community.webp" width="144" alt="Community" height="30"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/BareMinimumStudios/guardian/issues">Issues</a> ·
   <a href="https://github.com/BareMinimumStudios/guardian/forks">Forks</a> ·
-  <a href="https://github.com/BareMinimumStudios/guardian/stargazers">Stars</a> ·
-  <a href="https://discord.gg/pcRw79hwey">Discord</a> ·
-  <a href="https://github.com/BareMinimumStudios/guardian/blob/main/docs/COMMANDS.md">Command guide</a>
+  <a href="https://github.com/BareMinimumStudios/guardian/stargazers">Stars</a>
 </p>
 
-## Who emptied the chest?
+**Someone took the diamonds. Half the roof is gone. The last world backup was six hours ago.**
 
-Stand beside it, run `/guardian inspect` and right-click. Guardian shows who moved each item, how many they took or added, and when. Use `/guardian inspect ui` to browse the changed slots in a read-only menu.
+You could wind the whole server back and lose everyone’s evening of building. With Guardian, you can check the chest, see which blocks changed and preview a repair that leaves the rest of the town alone. Your players can keep playing with their usual clients. Only the server needs Guardian.
 
-**Guardian runs on Fabric and NeoForge servers. Players can join without installing it.**
+### Follow the trail
 
-### Investigate a build
+Turn on `/guardian inspect` and right-click the chest. You’ll see who put items in, who took them out and how many moved. Open `/guardian inspect ui` to compare the slots without touching anyone’s items. If the trail leads to a hopper or a moving chest minecart, check nearby transfers with `/guardian transactions r:10`.
 
-Left-click a block in inspection mode to see who changed it. If a whole area was damaged, try `/guardian lookup r:10`. It includes every player and all retained block history within ten blocks. **Filters are optional.** Add `t:1h` for the last hour, or `u:Alex` for one player.
+### Put the roof back
 
-- **Follow items** through supported containers, hoppers, minecarts and modded displays. Search nearby transfers with `/guardian transactions r:10`.
+Stand under the damage and run `/guardian lookup r:10`. You don’t need a player name or a time to start. Found the culprit? Try `/guardian rollback preview u:Alex t:1h r:10 a:break` to check what would come back. Add an exact block ID like `i:meadow:pine_wood` to restore just the missing beams. Preview leaves the world untouched.
+
+### What else can you investigate?
+
 - **Trace world changes** including fire, explosions, fluid movement, growth, decay, pistons and falling blocks. Review sign edits, lectern use, item frames, taming, breeding and deaths.
 - **Review player activity** with session history and optional chat, command and vanilla whisper logging. Authorized staff can follow commands and whispers live. Disclose private logging to players before enabling it.
-- **Share evidence** with filtered file exports for staff review.
+- **Share evidence** with filtered exports or let staff browse block and item history through an optional [MySQL or MariaDB reporting database](https://github.com/BareMinimumStudios/guardian/blob/main/docs/EXTERNAL_DATABASES.md).
 
 ### Recover what was lost
+
+**Interrupted restore?** If Guardian still holds the affected inventories, the original administrator can [finish the repair online](https://github.com/BareMinimumStudios/guardian/blob/main/docs/ITEM_RECOVERY.md). Guardian checks saved and live slots before making changes.
 
 **Damaged build?** Preview a block rollback before applying it. Redo supported changes if you need to reverse the repair.
 
@@ -41,7 +46,7 @@ Left-click a block in inspection mode to see who changed it. If a whole area was
 
 ### Set up your server
 
-1. Choose your exact Minecraft version and loader. Regular builds cover **1.21.1, 1.21.11, 26.1.2 and 26.2**.
+1. Choose your exact Minecraft version and loader. Build targets include **1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 and 26.4**. The new 26.3 and 26.4 ports are experimental.
 2. Put Guardian and its dependencies in the server’s `mods` folder. Fabric needs Fabric API, Fabric Language Kotlin and Fzzy Config. NeoForge needs Kotlin for Forge and Fzzy Config.
 3. Start the server, run `/guardian status` as an operator and choose what to record in `config/guardian/main.toml`. History starts when logging is enabled.
 

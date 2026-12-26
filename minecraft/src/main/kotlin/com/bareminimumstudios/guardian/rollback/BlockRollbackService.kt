@@ -71,7 +71,7 @@ class BlockRollbackService(
                 planning = null
                 if (!authorized(source, operation)) return@lookup
                 if (rows.isEmpty()) {
-                    source.sendSystemMessage(Component.literal("Guardian: no matching ${operation.command} block changes were found."))
+                    source.sendSystemMessage(Component.literal("Guardian: no eligible ${operation.command} changes. Lookup also shows read-only events and prior rollbacks. Check the exact block ID, time and radius."))
                     return@lookup
                 }
                 if (rows.size > maxRecords) {
@@ -152,7 +152,17 @@ class BlockRollbackService(
                 directed.before.blockEntityData?.let { MinecraftNbtPayloadCodec.decode(it) }
             }.isSuccess
             val result = session.plan.observe(row, live, unavailable, supported)
-            if (result == BlockRollbackPreviewPlan.Outcome.WOULD_RESTORE && session.examples.size < 5) {
+            if (result != BlockRollbackPreviewPlan.Outcome.WOULD_RESTORE && session.skips.size < 3) {
+                val reason = when (result) {
+                    BlockRollbackPreviewPlan.Outcome.STATE_MISMATCH -> "block state changed since the event"
+                    BlockRollbackPreviewPlan.Outcome.ALREADY_BEFORE -> "already at target"
+                    BlockRollbackPreviewPlan.Outcome.UNLOADED -> "chunk not loaded"
+                    BlockRollbackPreviewPlan.Outcome.BLOCKED_CHAIN -> "another change here was skipped"
+                    BlockRollbackPreviewPlan.Outcome.UNSUPPORTED -> "target data unsupported"
+                    else -> "could not read block"
+                }
+                session.skips.add("Skipped #${row.rowId} at ${pos.x}, ${pos.y}, ${pos.z} ($reason)")
+            } else if (result == BlockRollbackPreviewPlan.Outcome.WOULD_RESTORE && session.examples.size < 5) {
                 session.examples.add("${pos.x}, ${pos.y}, ${pos.z}: ${directed.after.blockId} → ${directed.before.blockId}")
             }
         }
@@ -160,6 +170,7 @@ class BlockRollbackService(
         if (!authorized(session.source, session.operation)) { previewSession = null; return }
         fun count(outcome: BlockRollbackPreviewPlan.Outcome) = session.plan.counts[outcome] ?: 0
         session.source.sendSystemMessage(Component.literal("Guardian block ${session.operation.command} preview: ${count(BlockRollbackPreviewPlan.Outcome.WOULD_RESTORE)} would restore, ${count(BlockRollbackPreviewPlan.Outcome.ALREADY_BEFORE)} already at target, ${count(BlockRollbackPreviewPlan.Outcome.STATE_MISMATCH)} state mismatch, ${count(BlockRollbackPreviewPlan.Outcome.UNLOADED)} unloaded, ${count(BlockRollbackPreviewPlan.Outcome.BLOCKED_CHAIN)} blocked, ${count(BlockRollbackPreviewPlan.Outcome.UNSUPPORTED)} unsupported, ${count(BlockRollbackPreviewPlan.Outcome.READ_FAILURE)} read failures."))
+        session.skips.forEach { session.source.sendSystemMessage(Component.literal(it)) }
         session.examples.forEach { session.source.sendSystemMessage(Component.literal(it)) }
         session.source.sendSystemMessage(Component.literal("Preview only; no blocks or journal rows changed. Apply separately with the same filters; live state may change. ${session.description}"))
         previewSession = null
@@ -169,7 +180,8 @@ class BlockRollbackService(
         val source: CommandSourceStack, val worldKey: ResourceKey<Level>,
         val rows: ArrayDeque<StoredBlockChange>, val description: String,
         val operation: BlockHistoryOperation,
-        val plan: BlockRollbackPreviewPlan = BlockRollbackPreviewPlan(operation), val examples: MutableList<String> = mutableListOf()
+        val plan: BlockRollbackPreviewPlan = BlockRollbackPreviewPlan(operation), val examples: MutableList<String> = mutableListOf(),
+        val skips: MutableList<String> = mutableListOf()
     )
 
     private fun beginNextBatch(session: Session) {

@@ -38,7 +38,7 @@ internal object InventoryCheckpointCommands {
             .suggests { context,builder -> runtime()?.checkpoints()?.suggestIds(context.source,builder) ?: Suggestions.empty() }
             .executes { context -> id(context.source,StringArgumentType.getString(context,"checkpoint")) { result(runtime()?.checkpoints()?.view(context.source,it)) } }))
         .then(Commands.literal("restore").requires { permissions.has(it,"guardian.inventory.restore",4) }
-            .executes { context -> context.source.sendSystemMessage(Component.literal("Use /guardian inventory restore preview <checkpoint>, apply <checkpoint>, confirm <token>, reconcile, or cancel. Full snapshot replacement can recreate items moved elsewhere."));0 }
+            .executes { context -> context.source.sendSystemMessage(Component.literal("Use /guardian inventory restore preview <checkpoint>, apply <checkpoint>, confirm <token>, reconcile, repair <operation UUID>, or cancel. Full snapshot replacement can recreate items moved elsewhere."));0 }
             .then(Commands.literal("preview").then(Commands.argument("checkpoint",StringArgumentType.word())
                 .suggests { context,builder -> runtime()?.checkpoints()?.suggestIds(context.source,builder) ?: Suggestions.empty() }
                 .executes { context -> id(context.source,StringArgumentType.getString(context,"checkpoint")) { result(runtime()?.checkpoints()?.preview(context.source,it)) } }))
@@ -52,6 +52,7 @@ internal object InventoryCheckpointCommands {
                 .suggests { context,builder -> SharedSuggestionProvider.suggest(runtime()?.onlineItems()?.confirmationSuggestions(context.source) ?: emptyList(),builder) }
                 .executes { context -> result(runtime()?.onlineItems()?.confirmCheckpointRestore(context.source,StringArgumentType.getString(context,"token"))) }))
             .then(Commands.literal("reconcile").executes { context -> if(runtime()?.checkpoints()?.permitted(context.source,true)==true)result(runtime()?.onlineItems()?.reconcile(context.source)) else 0 })
+            .then(Commands.literal("repair").then(Commands.argument("operation",StringArgumentType.word()).executes { context -> if(runtime()?.checkpoints()?.permitted(context.source,true)==true)result(runtime()?.onlineItems()?.reconcile(context.source,StringArgumentType.getString(context,"operation"))) else 0 }))
             .then(Commands.literal("cancel").executes { context -> if(runtime()?.checkpoints()?.permitted(context.source,true)==true)result(runtime()?.onlineItems()?.cancel(context.source)) else 0 }))
 
     private fun result(value:Boolean?)=if(value==true)1 else 0

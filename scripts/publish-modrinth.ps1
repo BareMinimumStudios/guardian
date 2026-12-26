@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Release = '',
-    [ValidateSet('active','all','1.21.1','1.21.4','1.21.5','1.21.6','1.21.7','1.21.8','1.21.9','1.21.10','1.21.11','26.1.2','26.2')]
+    [ValidateSet('active','all','1.21.1','1.21.4','1.21.5','1.21.6','1.21.7','1.21.8','1.21.9','1.21.10','1.21.11','26.1.2','26.2','26.3','26.4')]
     [string]$Minecraft = 'active',
     [ValidateSet('all','fabric','neoforge')][string]$Loader = 'all',
     [string]$Ref = 'main',

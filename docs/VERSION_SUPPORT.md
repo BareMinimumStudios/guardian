@@ -1,6 +1,6 @@
 # Minecraft version support
 
-**Regular releases** target 1.21.1, 1.21.11, 26.1.2 and 26.2 on Fabric and NeoForge.
+**Regular releases** target 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 and 26.4 on Fabric and NeoForge.
 Versions 1.21.4 through 1.21.10 are legacy ports. Select a specific version or **all** in the Modrinth workflow to build them.
 The 1.21.1 baseline is retained; newer ports remain experimental. Check the download
 page for uploaded files. Passing automated checks does not mean final release acceptance.
@@ -10,7 +10,7 @@ and NeoForge builds. The 1.21.1 baseline is retained alongside the newer ports.
 
 | Minecraft | Fabric | NeoForge | Java |
 | --- | --- | --- | --- |
-| 1.21.1 | 0.4.3, pack acceptance pending | 0.4.3, pack acceptance pending | 21 |
+| 1.21.1 | 0.5.0, pack acceptance pending | 0.5.0, pack acceptance pending | 21 |
 | 1.21.4 | Experimental; acceptance pending | Experimental; acceptance pending | 21 |
 | 1.21.5 | Experimental; acceptance pending | Experimental; acceptance pending | 21 |
 | 1.21.6 | Experimental; acceptance pending | Experimental (NeoForge beta); acceptance pending | 21 |
@@ -21,6 +21,8 @@ and NeoForge builds. The 1.21.1 baseline is retained alongside the newer ports.
 | 1.21.11 | Experimental; acceptance pending | Experimental; acceptance pending | 21 |
 | 26.1.2 | Experimental; acceptance pending | Experimental; acceptance pending | 25 |
 | 26.2 | Experimental; acceptance pending | Experimental; acceptance pending | 25 |
+| 26.3 | Experimental; acceptance pending | Experimental; acceptance pending | 25 |
+| 26.4 | Experimental; acceptance pending | Experimental; acceptance pending | 25 |
 
 The [machine-readable matrix](../gradle/minecraft-targets.json) records each target's build
 profile, Mojang release manifest and validation evidence. Each jar is checked for its exact
@@ -34,9 +36,13 @@ inspection, transactions, command/whisper permissions, saved rollback and interr
 An executable that starts successfully has not necessarily verified its capture hooks.
 
 Minecraft 26.x requires Java 25 and an unobfuscated build pipeline. Earlier 1.21.x targets use
-Java 21 and official Mojang mappings. The wrapper is Gradle 9.9.1, updated at the owner's request.
-The isolated `ports/` build covers every newer target in the table on both loaders. Each has
-passed automated tests and dedicated-server hook/inventory probes. Those probes force the
+Java 21 and official Mojang mappings. The wrapper is Gradle 9.9.4.
+The isolated `ports/` build covers every newer target in the table on both loaders.
+For 26.3 and 26.4 the automated loader suites and archive checks passed locally. NeoForge
+also ran the 26.4 command permission regression test. The dedicated-server probes and
+connected-client recovery scenarios below have not yet been repeated for these two versions.
+
+Earlier targets through 26.2 passed dedicated-server hook and inventory probes. Those probes force the
 native mixin target classes to load and check guarded inventory ownership and saved-image
 readback. They do not verify every capture path, permissions provider or interruption scenario.
 Selected native block/item rollback and targeted recovery scenarios now pass; see

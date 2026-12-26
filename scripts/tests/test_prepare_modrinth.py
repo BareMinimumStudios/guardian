@@ -23,9 +23,9 @@ class PublisherChecks(unittest.TestCase):
                 publisher.main()
             return [row['minecraft'] for row in json.loads(output.getvalue())['include']]
 
-        active = ['1.21.1', '1.21.11', '26.1.2', '26.2']
+        active = ['1.21.1', '1.21.11', '26.1.2', '26.2', '26.3', '26.4']
         self.assertEqual(active, matrix())
-        self.assertEqual(11, len(publisher.VERSIONS))
+        self.assertEqual(13, len(publisher.VERSIONS))
         for group, expected in [('active', active), ('all', list(publisher.VERSIONS))]:
             self.assertEqual(expected, matrix('--minecraft', group))
             self.assertEqual(expected[1:], matrix('--minecraft', group, '--shared-base-artifact'))
@@ -209,6 +209,26 @@ class PublisherChecks(unittest.TestCase):
 
     def test_neoforge_dependencies_do_not_include_fabric(self):
         self.assertEqual(('kotlin-for-forge', 'fzzy-config'), publisher.DEPENDENCIES['neoforge'])
+
+    def test_active_workflow_choices_follow_profiles(self):
+        root = Path(__file__).resolve().parents[2]
+        for name in ('build', 'publish', 'modrinth'):
+            workflow = (root / '.github/workflows' / (name + '.yml')).read_text(encoding='utf8')
+            line = next(line for line in workflow.splitlines() if 'options: [active, all,' in line)
+            versions = publisher.VERSIONS if name == 'modrinth' else publisher.ACTIVE_VERSIONS
+            self.assertEqual([v.strip().strip(chr(39)) for v in line.split('[', 1)[1].rstrip(']').split(',')],
+                             ['active', 'all', *versions])
+        profiles = {p.stem for p in (root / 'ports/targets').glob('*.properties')}
+        self.assertEqual(profiles, set(publisher.VERSIONS) - {'1.21.1'})
+
+    def test_stale_icon_refused_before_upload(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'stale.jar'
+            with ZipFile(path, 'w') as archive:
+                archive.writestr('META-INF/jars/sqlite-jdbc-fixture.jar', b'fixture')
+                archive.writestr('assets/guardian/icon.png', b'old')
+            with self.assertRaisesRegex(ValueError, 'stale Guardian icon'):
+                publisher.jar_metadata(path, '26.4', 'fabric', '0.5.0+26.4', 25)
 
     def test_fixture_or_duckdb_jar_refused(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -1,30 +1,36 @@
-name: Publish
-
+name: Prepare or publish
+run-name: ${{ inputs.target }} | Minecraft ${{ inputs.minecraft }} | ${{ inputs.loader }} | ${{ inputs.channel }}
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
+      target:
+        description: Destination (prepare only builds and verifies)
+        type: choice
+        options: [prepare, github, modrinth, curseforge, all]
+        default: prepare
+        required: true
+      minecraft:
+        description: Minecraft versions (all includes legacy ports)
+        type: choice
+        options: [active, all, '1.21.1', '1.21.11', '26.1.2', '26.2', '26.3', '26.4']
+        default: active
+        required: true
+      loader:
+        description: Storefront loader (GitHub includes both loaders)
+        type: choice
+        options: [all, fabric, neoforge]
+        default: all
+        required: true
+      channel:
+        description: Release channel (must match the project version)
+        type: choice
+        options: [alpha, beta, release, auto]
+        default: release
+        required: true
       release:
-        description: Guardian version on the selected branch or tag (blank uses its version)
+        description: Optional exact Guardian version check
         type: string
         default: ''
-      channel:
-        description: Release channel (auto uses the version suffix)
-        type: choice
-        default: auto
-        options: [auto, release, beta, alpha]
-      minecraft:
-        description: Minecraft versions for every destination (all includes legacy ports)
-        type: choice
-        default: active
-        options: [active, all]
-      target:
-        description: Destination (select one to retry a partial failure)
-        required: true
-        default: github
-        type: choice
-        options: [github, modrinth, curseforge, all]
 
 permissions:
   contents: read
@@ -35,7 +41,7 @@ concurrency:
 
 jobs:
   assemble:
-    if: github.event_name == 'push' || inputs.target != 'modrinth'
+    if: inputs.target != 'modrinth'
     uses: ./.github/workflows/build.yml
     with:
       release: ${{ inputs.release }}
@@ -58,13 +64,15 @@ jobs:
           pattern: guardian-modrinth-build-*
           merge-multiple: true
           path: build/modrinth
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      - if: inputs.minecraft == 'active' || inputs.minecraft == 'all' || inputs.minecraft == '1.21.1'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: guardian-worldedit
           path: worldedit-adapter/build/libs
       - name: Verify all selected archives before publishing
         id: release
         env:
+          LOADER: ${{ inputs.loader }}
           MINECRAFT: ${{ inputs.minecraft || 'active' }}
         run: python scripts/assemble_release.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -75,7 +83,7 @@ jobs:
 
   github:
     needs: build
-    if: github.event_name == 'push' || inputs.target == 'github' || inputs.target == 'all'
+    if: inputs.target == 'github' || inputs.target == 'all'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -99,15 +107,17 @@ jobs:
 
   modrinth:
     needs: build
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.target == 'modrinth' || (inputs.target == 'all' && needs.build.result == 'success')) }}
+    if: ${{ !cancelled() && (inputs.target == 'modrinth' || (inputs.target == 'all' && needs.build.result == 'success')) }}
     uses: ./.github/workflows/modrinth.yml
     with:
+      loader: ${{ inputs.loader }}
       dry_run: false
       release: ${{ inputs.release }}
       channel: ${{ inputs.channel }}
       minecraft: ${{ inputs.minecraft }}
       shared_builds: ${{ inputs.target == 'all' }}
-    secrets: inherit
+    secrets:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
 
   curseforge:
     strategy:
@@ -115,7 +125,7 @@ jobs:
       max-parallel: 1
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     needs: build
-    if: github.event_name == 'workflow_dispatch' && (inputs.target == 'curseforge' || inputs.target == 'all')
+    if: (inputs.target == 'curseforge' || inputs.target == 'all')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c

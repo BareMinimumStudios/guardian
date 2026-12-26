@@ -35,6 +35,9 @@ internal class MinecraftItemOperations(
     private class Recovery(val worker: ItemRollbackJournalWorker, val fence: CompletionStage<Void>, val quiescent: () -> Boolean) {
         var result: CompletableFuture<ItemRollbackRecord?>? = null
         var marking: CompletableFuture<Boolean>? = null
+        var repairAuthorized: (() -> Boolean)? = null
+        var receipt: CompletableFuture<ItemRollbackImageRecord?>? = null
+        var repair: MinecraftLiveRepair? = null
         val started = System.nanoTime()
         var closed = false
         var stage = "inventory ownership check"
@@ -92,15 +95,16 @@ internal class MinecraftItemOperations(
 
     fun recoveryFailure(host: ItemOperationHost) = entries.firstOrNull { it.host === host }?.recoveryFailure
 
-    fun reconcileOwned(host: ItemOperationHost) {
+    fun reconcileOwned(host: ItemOperationHost, repairAuthorized: (() -> Boolean)? = null) {
         val entry = entries.single { it.host === host }
         requestRecovery(host) { MinecraftInventoryCoordination.ownsDetached(entry.lease) }
+        checkNotNull(entry.recovery).repairAuthorized = repairAuthorized
     }
 
     fun cancel(host: ItemOperationHost) = control {
         checkThread();check(!stopped)
         val entry = entries.single { it.host === host }
-        entry.recovery?.let { it.closed=true;it.worker.close() }
+        entry.recovery?.let { it.closed=true;it.repair?.close();it.worker.close() }
         scope.cancel(host)
     }
 
@@ -203,6 +207,7 @@ internal class MinecraftItemOperations(
                 recovery.worker.close()
                 recovery.closed = true
             }
+            if (recovery.closed) recovery.repair?.close()
             if(recovery.closed && recovery.worker.drained.toCompletableFuture().isDone)entry.recovery=null
         }
         entries.removeAll { it.host.state == ItemOperationState.COMPLETED && it.recovery == null }
@@ -240,6 +245,28 @@ internal class MinecraftItemOperations(
             recovery.result=recovery.worker.read(entry.lease.operationId).toCompletableFuture();return
         }
         check(record.phase==ItemRollbackPhase.COMPLETED || record.phase==ItemRollbackPhase.RECOVERY_REQUIRED)
+        val authorized = recovery.repairAuthorized
+        if (authorized != null) {
+            recovery.stage = "live repair authorization and receipt"
+            check(authorized() && record.phase == ItemRollbackPhase.RECOVERY_REQUIRED)
+            val request = recovery.receipt
+            if (request == null) {
+                recovery.receipt = recovery.worker.readImages(record.operationId).toCompletableFuture()
+                return
+            }
+            if (!request.isDone) return
+            val receipt = checkNotNull(request.join())
+            check(!receipt.acknowledged && entry.host.matchesRecord(receipt.images.record) &&
+                receipt.images.record.phase == record.phase)
+            recovery.stage = "protected live and saved inventory comparison or repair"
+            val repair = recovery.repair ?: MinecraftLiveRepair(entry.lease,
+                MinecraftInventoryCoordination.bindRetained(server, entry.lease, receipt.images), receipt.images)
+                .also { recovery.repair = it }
+            if (!repair.advance()) return
+            repair.close()
+            recovery.repair = null
+            recovery.repairAuthorized = null
+        }
         recovery.worker.close()
         // The read/transition result is not proof that its worker has physically drained.
         if(!recovery.worker.drained.toCompletableFuture().isDone)return
@@ -258,6 +285,7 @@ internal class MinecraftItemOperations(
         check(!controlling) { "Shutdown cannot run from an operation callback" }
         drain?.let {return it}
         stopped=true
+        entries.forEach { it.recovery?.repair?.close() }
         val queries=entries.mapNotNull { it.recovery?.worker }.also { workers -> workers.forEach { it.close() } }
         val restartQueries=restarts.mapNotNull {it.query}.also {it.forEach {worker -> worker.close()}}
         val restartHosts=restarts.mapNotNull {it.host}.also {it.forEach {host -> host.close()}}
